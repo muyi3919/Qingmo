@@ -6,7 +6,7 @@
 
 if (!defined('QM_BOOT')) {
     define('QM_BOOT', true);
-    define('QM_VERSION', '2.8.2');                // 系统版本号（在线更新比对用）
+    define('QM_VERSION', '2.9.0');                // 系统版本号（在线更新比对用）
     define('ROOT_DIR', dirname(__DIR__));          // 站点根目录
     define('INCLUDES_DIR', __DIR__);               // includes/
     define('DATA_DIR', ROOT_DIR . '/data');
@@ -173,6 +173,27 @@ function theme_css_url() {
         return 'themes/' . $theme . '/style.css';
     }
     return 'assets/style.css';
+}
+
+/**
+ * 主题自带 JS 地址
+ *   $scope = 'head'   → themes/<主题>/header.js（在 <head> 里加载）
+ *   $scope = 'footer' → themes/<主题>/script.js（在 </body> 前加载，默认）
+ * 找不到返回空字符串。主题作者也可以把文件放到 themes/<主题>/assets/ 下。
+ */
+function theme_js_url($scope = 'footer') {
+    $theme = get_active_theme();
+    if ($theme === 'default' || !theme_exists($theme)) return '';
+
+    $candidates = $scope === 'head'
+        ? ['header.js', 'assets/header.js']
+        : ['script.js', 'theme.js', 'assets/script.js'];
+
+    foreach ($candidates as $rel) {
+        $abs = THEMES_DIR . '/' . $theme . '/' . $rel;
+        if (file_exists($abs)) return 'themes/' . $theme . '/' . $rel;
+    }
+    return '';
 }
 
 // ---------- 插件系统 ----------

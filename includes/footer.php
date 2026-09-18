@@ -260,5 +260,8 @@
     }, true);
 })();
 </script>
+<?php $qmThemeFootJs = theme_js_url('footer'); if ($qmThemeFootJs !== ''): ?>
+<script src="<?php echo e($qmThemeFootJs); ?>?v=<?php echo QM_VERSION; ?>" defer></script>
+<?php endif; ?>
 </body>
 </html>
