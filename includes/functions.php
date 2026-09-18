@@ -176,24 +176,46 @@ function theme_css_url() {
 }
 
 /**
- * 主题自带 JS 地址
- *   $scope = 'head'   → themes/<主题>/header.js（在 <head> 里加载）
- *   $scope = 'footer' → themes/<主题>/script.js（在 </body> 前加载，默认）
- * 找不到返回空字符串。主题作者也可以把文件放到 themes/<主题>/assets/ 下。
+ * 主题自带 JS 文件列表
+ *   $scope = 'head'   → <head> 里加载
+ *   $scope = 'footer' → </body> 前加载（默认）
+ * 来源优先级：
+ *   1) theme.php 元信息声明的 'js_head' / 'js'（字符串或数组，可用自定义文件名）
+ *   2) 约定文件名：header.js / script.js / theme.js，以及 assets/ 下的同名文件
+ * 返回相对站点根目录的地址数组（没有则为空数组）。
  */
-function theme_js_url($scope = 'footer') {
+function theme_js_urls($scope = 'footer') {
     $theme = get_active_theme();
-    if ($theme === 'default' || !theme_exists($theme)) return '';
+    if ($theme === 'default' || !theme_exists($theme)) return [];
+    $root = THEMES_DIR . '/' . $theme . '/';
 
-    $candidates = $scope === 'head'
+    $declared = [];
+    $info = get_theme_info($theme);
+    $key = $scope === 'head' ? 'js_head' : 'js';
+    if (!empty($info[$key])) {
+        $declared = is_array($info[$key]) ? $info[$key] : [$info[$key]];
+    }
+    $fallback = $scope === 'head'
         ? ['header.js', 'assets/header.js']
         : ['script.js', 'theme.js', 'assets/script.js'];
 
-    foreach ($candidates as $rel) {
-        $abs = THEMES_DIR . '/' . $theme . '/' . $rel;
-        if (file_exists($abs)) return 'themes/' . $theme . '/' . $rel;
+    $urls = [];
+    foreach (array_merge($declared, $fallback) as $rel) {
+        $rel = ltrim(str_replace('\\', '/', (string)$rel), '/');
+        if ($rel === '' || strpos($rel, '..') !== false) continue;
+        if (!file_exists($root . $rel)) continue;
+        $url = 'themes/' . $theme . '/' . $rel;
+        if (!in_array($url, $urls, true)) $urls[] = $url;
     }
-    return '';
+    return $urls;
+}
+
+/**
+ * 主题自带 JS 地址（单个，兼容旧调用；没有则返回空字符串）
+ */
+function theme_js_url($scope = 'footer') {
+    $urls = theme_js_urls($scope);
+    return $urls ? $urls[0] : '';
 }
 
 // ---------- 插件系统 ----------

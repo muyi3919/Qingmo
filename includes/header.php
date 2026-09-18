@@ -22,9 +22,9 @@
     <title><?php echo isset($pageTitle) ? e($pageTitle) . ' - ' : ''; ?><?php echo e(get_setting('site_title')); ?></title>
     <meta name="description" content="<?php echo e(get_setting('site_description')); ?>">
     <link rel="stylesheet" href="<?php echo e(theme_css_url()); ?>?v=<?php echo QM_VERSION; ?>">
-    <?php $qmThemeHeadJs = theme_js_url('head'); if ($qmThemeHeadJs !== ''): ?>
+    <?php foreach (theme_js_urls('head') as $qmThemeHeadJs): ?>
     <script src="<?php echo e($qmThemeHeadJs); ?>?v=<?php echo QM_VERSION; ?>"></script>
-    <?php endif; ?>
+    <?php endforeach; ?>
     <?php
     // 主题/插件可注入额外 <head> 内容（附带当前页上下文，便于 SEO/分享类插件使用）
     $qmScheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';

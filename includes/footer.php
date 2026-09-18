@@ -260,8 +260,8 @@
     }, true);
 })();
 </script>
-<?php $qmThemeFootJs = theme_js_url('footer'); if ($qmThemeFootJs !== ''): ?>
+<?php foreach (theme_js_urls('footer') as $qmThemeFootJs): ?>
 <script src="<?php echo e($qmThemeFootJs); ?>?v=<?php echo QM_VERSION; ?>" defer></script>
-<?php endif; ?>
+<?php endforeach; ?>
 </body>
 </html>

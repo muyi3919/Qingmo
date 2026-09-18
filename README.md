@@ -9,7 +9,7 @@
 
 ## 更新日志 v2.9.0
 
-- **主题支持自带 JS**：主题目录里放 `script.js`（或 `theme.js`、`assets/script.js`）会自动在每个页面 `</body>` 前以 `defer` 加载；放 `header.js`（或 `assets/header.js`）会加载在 `<head>` 里（适合埋点等需尽早执行的脚本）。地址自动带 `?v=版本号`，发版即破缓存。默认主题（`themes/default`，纯 CSS 回退）不加载主题 JS；已有的纯 CSS 主题不受影响。
+- **主题支持自带 JS**：主题目录里放 `script.js`（或 `theme.js`、`assets/script.js`）会自动在每个页面 `</body>` 前以 `defer` 加载；放 `header.js`（或 `assets/header.js`）会加载在 `<head>` 里（适合埋点等需尽早执行的脚本）。也可以在 `theme.php` 里声明任意文件名：`'js' => 'petals.js'`（页脚）或 `'js_head' => ['a.js','b.js']`（头部），字符串/数组均可。地址自动带 `?v=版本号`，发版即破缓存。默认主题（`themes/default`，纯 CSS 回退）不加载主题 JS；已有的纯 CSS 主题不受影响。
 
 ---
 
