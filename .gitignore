@@ -24,3 +24,6 @@ Thumbs.db
 
 # 第三方表情素材插件(本地使用,不入库)
 plugins/argon-emotions/
+
+# 樱笺2（花瓣版）主题(本地使用,含大图素材,不入库)
+themes/sakura-petals/
