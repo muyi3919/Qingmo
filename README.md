@@ -2,8 +2,16 @@
 
 > 一个轻量纯粹的纯文件博客系统。无数据库、无框架，解压即用。
 
-[![Version](https://img.shields.io/badge/version-2.9.0-blue)](https://github.com/muyi3919/Qingmo)
+[![Version](https://img.shields.io/badge/version-2.9.1-blue)](https://github.com/muyi3919/Qingmo)
 [![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/muyi3919/Qingmo/blob/main/LICENSE)
+
+---
+
+## 更新日志 v2.9.1
+
+- **修复 canonical 误指首页**：`includes/header.php` 构造当前页 URL 时把 `?` 之后的参数整段截掉，SEO 插件拿到的永远是首页地址，导致每篇文章的 canonical/og:url 都指向首页、搜索引擎无法收录文章。改为白名单保留路由参数（page/id/slug/date/page_num，丢弃搜索词与跟踪参数）；SEO 插件另加防御，上下文 URL 丢参数时按 page/id 重建文章地址。
+- **修复 RSS/Atom 置顶插队**：feed 直接复用了首页排序（置顶优先），置顶旧文会排在最新文章前面。改为严格按发布时间倒序；缓存由 no-store 改为 public 30 分钟。
+- **作者显示名不再印出后台登录名**：文章页、页脚、RSS/Atom 与 JSON-LD 统一走 `qm_author_display_name()`——文章署名优先，署名为空或为 `admin` 时回退站点设置的作者名/站点标题；页脚作者优先级同步改为署名优先（多作者时跟随署名）。
 
 ---
 
