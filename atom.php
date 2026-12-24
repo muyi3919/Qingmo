@@ -15,6 +15,8 @@ function qm_atom_cdata($s) {
 }
 
 $posts = load_posts(['status' => 1]);
+// Feed 必须严格按发布时间倒序（同 rss.php：置顶排序不能带进 feed）
+usort($posts, function ($a, $b) { return (int)($b['created_at'] ?? 0) <=> (int)($a['created_at'] ?? 0); });
 $posts = array_slice($posts, 0, 20);
 $config = load_config();
 $siteTitle = $config['site_title'] ?? '我的轻墨博客';
@@ -35,8 +37,7 @@ $authorName = trim((string)get_setting('author_name', ''));
 if ($authorName === '') $authorName = trim((string)get_setting('site_title', '轻墨'));
 
 header('Content-Type: application/atom+xml; charset=utf-8');
-header('Cache-Control: no-cache, no-store, must-revalidate');
-header('Pragma: no-cache');
+header('Cache-Control: public, max-age=1800');
 echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
 ?>
 <feed xmlns="http://www.w3.org/2005/Atom">
@@ -59,7 +60,9 @@ echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
         $excerpt = ($post['summary'] ?? '') !== '' ? (string)$post['summary'] : make_summary($contentFull, 300);
         $excerpt = html_entity_decode(strip_tags($excerpt), ENT_QUOTES, 'UTF-8');
         $catName = isset($catMap[$post['category_id'] ?? 0]) ? (string)$catMap[$post['category_id'] ?? 0] : '';
-        $entryAuthor = trim((string)($post['author_name'] ?? ''));
+        $entryAuthor = function_exists('qm_author_display_name')
+            ? qm_author_display_name($post)
+            : trim((string)($post['author_name'] ?? ''));
         if ($entryAuthor === '') $entryAuthor = $authorName;
     ?>
     <entry>

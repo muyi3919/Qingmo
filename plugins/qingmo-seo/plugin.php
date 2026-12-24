@@ -40,6 +40,12 @@ function qm_seo_head($ctx = []) {
     $pageTitle = (string)($ctx['title'] ?? '');
     $title = $pageTitle !== '' ? $pageTitle . ' - ' . $siteTitle : $siteTitle;
     $url = (string)($ctx['url'] ?? site_base_url());
+    // 防御：若上下文 URL 丢了查询参数（旧版 header 截断 ? 之后部分），
+    // 文章页 canonical/og:url 会误指首页，这里按 page/id 重建。
+    if (($ctx['page'] ?? '') === 'post' && (int)($ctx['id'] ?? 0) > 0
+        && strpos($url, 'id=' . (int)$ctx['id']) === false) {
+        $url = site_base_url() . '/index.php?page=post&id=' . (int)$ctx['id'];
+    }
 
     // 文章页上下文
     $post = null;
@@ -80,7 +86,9 @@ function qm_seo_head($ctx = []) {
     if ($post !== null && (int)qm_seo_cfg('jsonld', 1) === 1) {
         $created = date('c', (int)($post['created_at'] ?? time()));
         $updated = date('c', (int)($post['updated_at'] ?? $post['created_at'] ?? time()));
-        $author = (string)($post['author_name'] ?? '佚名');
+        $author = function_exists('qm_author_display_name')
+            ? qm_author_display_name($post)
+            : (string)($post['author_name'] ?? '佚名');
         $ld = [
             '@context' => 'https://schema.org',
             '@type' => 'BlogPosting',

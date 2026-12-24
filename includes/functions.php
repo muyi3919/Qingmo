@@ -328,6 +328,18 @@ function site_base_url() {
  *
  * @param array|null $post 文章数据
  */
+/**
+ * 作者显示名：文章署名优先；署名为空或为后台登录名 admin 时，
+ * 回退到站点设置的作者名，再回退站点标题。避免把登录名印给访客。
+ */
+function qm_author_display_name($post) {
+    $a = is_array($post) ? trim((string)($post['author_name'] ?? '')) : '';
+    if ($a !== '' && $a !== 'admin') return $a;
+    $a = trim((string)get_setting('author_name', ''));
+    if ($a !== '') return $a;
+    return trim((string)get_setting('site_title', ''));
+}
+
 function render_post_footer($post = null) {
     if (!is_array($post) || (int)get_setting('show_post_footer', 1) !== 1) return '';
 
@@ -337,10 +349,8 @@ function render_post_footer($post = null) {
     $title = (string)($post['title'] ?? '');
     $link = site_base_url() . '/index.php?page=post&id=' . $id;
 
-    // 作者：优先后台设置，其次文章作者，最后站点标题
-    $author = trim((string)get_setting('author_name', ''));
-    if ($author === '') $author = trim((string)($post['author_name'] ?? ''));
-    if ($author === '') $author = trim((string)get_setting('site_title', ''));
+    // 作者：文章署名优先（多作者时页脚跟随署名），admin/空回退站点设置
+    $author = qm_author_display_name($post);
 
     // 使用协议：后台设置
     $agreement = trim((string)get_setting('usage_agreement', ''));

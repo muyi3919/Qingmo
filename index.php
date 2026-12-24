@@ -187,7 +187,7 @@ switch ($page) {
         <div class="post-content">
             <h1><?php echo e($post['title']); ?></h1>
             <div class="post-meta">
-                作者：<?php echo e($post['author_name'] ?? '佚名'); ?> | 
+                作者：<?php echo e(qm_author_display_name($post)); ?> | 
                 发表于 <?php echo format_date($post['created_at']); ?> | 
                 分类：<a href="index.php?page=category&id=<?php echo $post['category_id']; ?>"><?php echo e($catMap[$post['category_id']] ?? '未分类'); ?></a> | 
                 阅读：<?php echo $post['view_count']; ?> | 

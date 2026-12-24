@@ -17,6 +17,9 @@ function qm_cdata($s) {
 }
 
 $posts = load_posts(['status' => 1]);
+// Feed 必须严格按发布时间倒序：load_posts 是首页排序（置顶优先），
+// 直接复用会让置顶旧文排在最新文章前面，订阅读者误以为没有更新。
+usort($posts, function ($a, $b) { return (int)($b['created_at'] ?? 0) <=> (int)($a['created_at'] ?? 0); });
 $posts = array_slice($posts, 0, 20);
 $config = load_config();
 $siteTitle = $config['site_title'] ?? '我的轻墨博客';
@@ -24,8 +27,7 @@ $siteDesc = $config['site_description'] ?? '';
 $siteUrl = site_base_url();
 
 header('Content-Type: application/rss+xml; charset=utf-8');
-header('Cache-Control: no-cache, no-store, must-revalidate');
-header('Pragma: no-cache');
+header('Cache-Control: public, max-age=1800');
 echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
 ?>
 <rss version="2.0"
@@ -46,7 +48,9 @@ echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
     foreach ($posts as $post):
         $postId = (int)$post['id'];
         $link = $siteUrl . '/index.php?page=post&id=' . $postId; // 原始 &，输出时统一 qm_xml
-        $author = trim((string)($post['author_name'] ?? ''));
+        $author = function_exists('qm_author_display_name')
+            ? qm_author_display_name($post)
+            : trim((string)($post['author_name'] ?? ''));
         $catName = isset($catMap[$post['category_id'] ?? 0]) ? (string)$catMap[$post['category_id'] ?? 0] : '';
         $contentFull = (string)($post['content'] ?? '');
         $excerpt = ($post['summary'] ?? '') !== '' ? (string)$post['summary'] : make_summary($contentFull, 300);

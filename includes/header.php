@@ -28,7 +28,16 @@
     <?php
     // 主题/插件可注入额外 <head> 内容（附带当前页上下文，便于 SEO/分享类插件使用）
     $qmScheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-    $qmCurUrl = $qmScheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . strtok($_SERVER['REQUEST_URI'] ?? '/', '?');
+    // 当前页 URL 必须保留路由参数，否则 SEO 插件拿到的永远是首页地址，
+    // canonical/og:url 会全部指向首页、文章无法被搜索引擎收录。
+    // 只白名单保留路由参数，丢弃 q（搜索词）与 utm 等跟踪参数，避免重复 URL。
+    $qmPath = strtok($_SERVER['REQUEST_URI'] ?? '/', '?');
+    $qmKeep = [];
+    foreach (['page', 'id', 'slug', 'date', 'page_num'] as $qmK) {
+        if (isset($_GET[$qmK]) && $_GET[$qmK] !== '') $qmKeep[$qmK] = $_GET[$qmK];
+    }
+    $qmCurUrl = $qmScheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . $qmPath
+        . ($qmKeep ? '?' . http_build_query($qmKeep) : '');
     do_action('qm_head', [
         'title' => isset($pageTitle) ? $pageTitle : null,
         'page'  => $_GET['page'] ?? '',
