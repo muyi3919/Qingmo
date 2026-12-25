@@ -2,8 +2,14 @@
 
 > 一个轻量纯粹的纯文件博客系统。无数据库、无框架，解压即用。
 
-[![Version](https://img.shields.io/badge/version-2.9.1-blue)](https://github.com/muyi3919/Qingmo)
+[![Version](https://img.shields.io/badge/version-2.9.2-blue)](https://github.com/muyi3919/Qingmo)
 [![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/muyi3919/Qingmo/blob/main/LICENSE)
+
+---
+
+## 更新日志 v2.9.2
+
+- **修复通知邮件正文空白（Outlook 等严格客户端）**：SMTP 发信拼装 MIME 时内容已是 CRLF 换行，发送前又把每个 `\n` 再转一次成 `\r\n`，结果每行变成 `\r\r\n`，MIME 结构被破坏——Gmail 解析宽容还能显示，Outlook 直接正文空白，评论/留言回复提醒等所有经 SMTP 发出的邮件都受影响。改为先把 CRLF/CR 归一为 LF、再统一转 CRLF，行首 `.` 转义移到换行统一之后。纯文本与 HTML+文本双版本均已实测正文完整。
 
 ---
 

@@ -147,9 +147,12 @@ class QmSmtp {
         }
         $msg .= '--' . $boundary . "--\r\n";
 
-        // 逐行发送，行首 "." 需转义为 ".."
-        $raw = preg_replace("/\r\n\./", "\r\n..", $msg);
+        // 统一换行：先把 CRLF/CR 归一为 LF，再转 CRLF，避免 \r\r\n 破坏 MIME
+        // （旧写法对已是 CRLF 的内容再转一次，Outlook 等严格客户端显示正文空白）
+        $raw = str_replace(array("\r\n", "\r"), "\n", $msg);
         $raw = str_replace("\n", "\r\n", $raw);
+        // 逐行发送，行首 "." 需转义为 ".."
+        $raw = preg_replace("/\r\n\./", "\r\n..", $raw);
         // 确保以 . 结束
         if (substr($raw, -1) !== "\n") $raw .= "\r\n";
         fwrite($this->conn, $raw . "\r\n.\r\n");
