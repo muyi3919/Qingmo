@@ -184,6 +184,41 @@ function qm_notify_new_message($message) {
     return qm_send_mail($to, $subject, $body, $html);
 }
 
+/* ---------- 留言回复提醒：回复发布后给被回复的留言者发邮件 ---------- */
+// 与文章评论的 qm_notify_reply 对齐：共用 at_notify_on 开关；
+// 待审核的回复不在提交时发，审核通过时由后台补发（见 admin/messages.php）。
+function qm_notify_message_reply($message) {
+    if ((int)($message['status'] ?? 0) !== 1) return false;
+    if ((int)get_setting('at_notify_on', 1) !== 1) return false;
+    $parentId = (int)($message['parent_id'] ?? 0);
+    if ($parentId <= 0) return false;
+    $poster = trim((string)($message['author_name'] ?? ''));
+    $posterEmail = mb_strtolower(trim((string)($message['author_email'] ?? '')));
+    $target = null;
+    foreach (load_messages() as $m) {
+        if ((int)($m['id'] ?? 0) === $parentId) { $target = $m; break; }
+    }
+    if (!$target || !is_array($target)) return false;
+    if ((int)($target['status'] ?? 0) !== 1) return false;
+    $to = trim((string)($target['author_email'] ?? ''));
+    if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) return false;
+    // 自己回复自己不发（同邮箱或同昵称）
+    if ($posterEmail !== '' && mb_strtolower($to) === $posterEmail) return false;
+    if (mb_strtolower((string)($target['author_name'] ?? '')) === mb_strtolower($poster)) return false;
+
+    $replyContent = trim((string)($message['content'] ?? ''));
+    $site = get_setting('site_title', '我的博客');
+    $url = site_base_url() . '/index.php?page=guestbook';
+    $subject = '[' . $site . '] ' . $poster . ' 回复了你在留言板的留言';
+    $body = "你好，{$target['author_name']}：\n\n"
+        . $poster . " 回复了你在留言板的留言。\n\nTa 说：\n" . $replyContent
+        . "\n\n查看留言板：{$url}";
+    $html = '<p>你好，' . e($target['author_name']) . '：</p>'
+        . '<p>' . e($poster) . ' 回复了你在<a href="' . e($url) . '">留言板</a>的留言：</p>'
+        . '<div style="border:1px solid #ddd;background:#fafafa;padding:10px;">' . e($replyContent) . '</div>';
+    return qm_send_mail($to, $subject, $body, $html);
+}
+
 /* ---------- 留言表单（复用评论表单的 id，便于共用样式与表情面板） ---------- */
 function qm_guestbook_form_html() {
     $guest = ['n' => '', 'e' => '', 'u' => ''];

@@ -2,8 +2,14 @@
 
 > 一个轻量纯粹的纯文件博客系统。无数据库、无框架，解压即用。
 
-[![Version](https://img.shields.io/badge/version-2.9.2-blue)](https://github.com/muyi3919/Qingmo)
+[![Version](https://img.shields.io/badge/version-2.9.3-blue)](https://github.com/muyi3919/Qingmo)
 [![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/muyi3919/Qingmo/blob/main/LICENSE)
+
+---
+
+## 更新日志 v2.9.3
+
+- **留言板回复提醒**：留言被回复后，给被回复的留言者发邮件通知（此前只有文章评论有回复提醒，留言板回复了对方也不知道）。与评论回复提醒共用后台「@提及/回复邮件提醒」开关（`at_notify_on`）；自己回复自己（同邮箱或同昵称）不发；回复待审核时不在提交时发，审核通过后由后台补发，重复点通过不重复发。邮件含回复内容与留言板链接，纯文本+HTML 双版本。
 
 ---
 

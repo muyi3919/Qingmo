@@ -411,6 +411,8 @@ switch ($page) {
                     exit;
                 }
                 qm_notify_new_message($newMessage);
+                // 回复提醒：点“回复”时给被回复的留言者发邮件（待审核时函数内拦截，审核通过后补发）
+                qm_notify_message_reply($newMessage);
                 $guestProfile = base64_encode(json_encode(['n' => $gName, 'e' => $gEmail, 'u' => $gUrl], JSON_UNESCAPED_UNICODE));
                 @setcookie('qm_guest', $guestProfile, time() + 31536000, '/', '', false, true);
                 $_SESSION['flash_msg'] = $gStatus ? '留言发布成功！' : '留言已提交，等待审核。';

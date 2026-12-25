@@ -9,7 +9,19 @@ if (isset($_GET['approve'])) {
     if (!isset($_GET['token']) || !verify_csrf($_GET['token'] ?? '')) {
         die('安全验证失败');
     }
-    approve_message((int)$_GET['approve']);
+    $approveId = (int)$_GET['approve'];
+    $approvedMessage = null;
+    foreach (load_messages() as $m) {
+        if ((int)($m['id'] ?? 0) === $approveId && (int)($m['status'] ?? 0) !== 1) {
+            $approvedMessage = $m;
+            $approvedMessage['status'] = 1;
+        }
+    }
+    approve_message($approveId);
+    if ($approvedMessage) {
+        // 审核通过后补发回复提醒（重复点通过不重复发）
+        qm_notify_message_reply($approvedMessage);
+    }
     $msg = '留言已通过审核。';
 }
 
