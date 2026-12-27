@@ -22,6 +22,7 @@
     <title><?php echo isset($pageTitle) ? e($pageTitle) . ' - ' : ''; ?><?php echo e(get_setting('site_title')); ?></title>
     <meta name="description" content="<?php echo e(get_setting('site_description')); ?>">
     <link rel="stylesheet" href="<?php echo e(theme_css_url()); ?>?v=<?php echo QM_VERSION; ?>">
+    <link rel="stylesheet" href="assets/qingmo-core.css?v=<?php echo QM_VERSION; ?>">
     <?php foreach (theme_js_urls('head') as $qmThemeHeadJs): ?>
     <script src="<?php echo e($qmThemeHeadJs); ?>?v=<?php echo QM_VERSION; ?>"></script>
     <?php endforeach; ?>

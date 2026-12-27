@@ -6,7 +6,7 @@
 
 if (!defined('QM_BOOT')) {
     define('QM_BOOT', true);
-    define('QM_VERSION', '2.9.3');                // 系统版本号（在线更新比对用）
+    define('QM_VERSION', '2.9.4');                // 系统版本号（在线更新比对用）
     define('ROOT_DIR', dirname(__DIR__));          // 站点根目录
     define('INCLUDES_DIR', __DIR__);               // includes/
     define('DATA_DIR', ROOT_DIR . '/data');
@@ -318,7 +318,18 @@ function site_base_url() {
     if ($url !== '') return rtrim($url, '/');
     $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
         || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
-    return ($https ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
+    // 子目录部署（如 /blog/rss.php）时保留目录；后台/插件脚本回退到站点根目录
+    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+    $dir = '';
+    if ($script !== '') {
+        $dir = substr($script, -1) === '/' ? rtrim($script, '/') : dirname($script);
+        foreach (['/admin', '/plugins'] as $seg) {
+            $pos = strpos($dir . '/', $seg . '/');
+            if ($pos !== false) $dir = substr($dir, 0, $pos);
+        }
+        if ($dir === '.' || $dir === '/') $dir = '';
+    }
+    return ($https ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . $dir;
 }
 
 /**
@@ -451,10 +462,28 @@ function load_post($id) {
 }
 
 /**
+ * 默认分类 ID（安装创建的「未分类」）；不存在时返回 0
+ */
+function qm_default_category_id() {
+    $fallback = 0;
+    foreach (load_categories() as $cat) {
+        if (($cat['slug'] ?? '') === 'uncategorized' || ($cat['name'] ?? '') === '未分类') {
+            return (int)$cat['id'];
+        }
+        if ((int)($cat['id'] ?? 0) === 1) $fallback = 1;
+    }
+    return $fallback;
+}
+
+/**
  * 保存文章
  */
 function save_post($id, $data) {
     if (!isset($data['id'])) $data['id'] = (int)$id;
+    // 未选分类（表单空值存成 0）归到实际的「未分类」，避免 category&id=0 的 404 链接
+    if (array_key_exists('category_id', $data) && (int)$data['category_id'] === 0) {
+        $data['category_id'] = qm_default_category_id();
+    }
     $file = POSTS_DIR . '/' . (int)$id . '.php';
     return save_data($file, $data);
 }
@@ -896,7 +925,14 @@ function qm_is_safe_url($url) {
  * 行内 Markdown 处理（内部统一转义，避免 XSS 与二次转义）
  */
 function md_inline($text) {
-    $text = htmlspecialchars((string)$text, ENT_QUOTES, 'UTF-8');
+    // 转义字符 \* \# \[ 等先占位，渲染完再还原
+    $escMap = [];
+    $text = preg_replace_callback('/\\\\([\\`*_{}\[\]()#+\-.!|~>])/', function ($m) use (&$escMap) {
+        $k = "\x01" . count($escMap) . "\x02";
+        $escMap[$k] = htmlspecialchars($m[1], ENT_QUOTES, 'UTF-8');
+        return $k;
+    }, (string)$text);
+    $text = htmlspecialchars($text, ENT_QUOTES, 'UTF-8');
     // 行内代码（内容已被转义）
     $text = preg_replace('/`([^`]+)`/', '<code>$1</code>', $text);
     // 图片 ![alt](url)（仅允许安全协议；尺寸交由 CSS 控制：评论内缩略、正文限宽）
@@ -918,6 +954,18 @@ function md_inline($text) {
     $text = preg_replace('/(^|[^*])\*([^*\n]+)\*(?!\*)/', '$1<em>$2</em>', $text);
     // 删除线 ~~text~~
     $text = preg_replace('/~~([^~]+)~~/', '<del>$1</del>', $text);
+    // 允许的安全行内 HTML：mark/kbd/sub/sup 与带颜色的 span（其余标签仍过滤）
+    $text = preg_replace('/&lt;(mark|kbd|sub|sup)&gt;/', '<$1>', $text);
+    $text = preg_replace('/&lt;\/(mark|kbd|sub|sup)&gt;/', '</$1>', $text);
+    $text = preg_replace('/&lt;span style=&quot;color:(#[0-9a-fA-F]{3,8})&quot;&gt;/', '<span style="color:$1">', $text);
+    $text = str_replace('&lt;/span&gt;', '</span>', $text);
+    // 自动链接裸 URL（不在已有链接/图片属性里时）
+    $text = preg_replace_callback('/(?<![\"=\w])(https?:\/\/[^\s<]+)/', function ($m) {
+        $url = rtrim($m[1], '.,;:!?');
+        $tail = substr($m[1], strlen($url));
+        return '<a href="' . $url . '" target="_blank" rel="noopener nofollow">' . $url . '</a>' . $tail;
+    }, $text);
+    if (!empty($escMap)) $text = strtr($text, $escMap);
     return $text;
 }
 
@@ -929,6 +977,12 @@ function md_inline($text) {
 function md_to_html($text) {
     $text = (string)$text;
     $text = str_replace(["\r\n", "\r"], "\n", $text);
+    // 脚注定义 [^id]: 内容（先抽出，正文引用处换成上标链接，文末附脚注区）
+    $footnotes = [];
+    $text = preg_replace_callback('/^\[\^([^\]]+)\]:\s*(.+)$/m', function ($m) use (&$footnotes) {
+        $footnotes[$m[1]] = $m[2];
+        return '';
+    }, $text);
     $lines = explode("\n", $text);
     $count = count($lines);
 
@@ -993,12 +1047,69 @@ function md_to_html($text) {
         // 引用：收集连续 > 行
         if (preg_match('/^>\s?(.*)$/', $raw)) {
             $closeList(); $flushPara();
-            $qbuf = [];
+            $qraw = [];
             while ($i < $count && preg_match('/^>\s?(.*)$/', rtrim($lines[$i]), $qm)) {
-                $qbuf[] = md_inline($qm[1]);
+                $qraw[] = $qm[1];
                 $i++;
             }
-            $html .= '<blockquote><p>' . implode("<br>\n", $qbuf) . "</p></blockquote>\n";
+            // 嵌套引用：> > 开头的行递归渲染为内层 blockquote
+            $qhtml = '';
+            $qpara = [];
+            $flushQ = function () use (&$qhtml, &$qpara) {
+                if ($qpara) { $qhtml .= '<p>' . implode("<br>\n", array_map('md_inline', $qpara)) . '</p>'; $qpara = []; }
+            };
+            $qi = 0; $qn = count($qraw);
+            while ($qi < $qn) {
+                if (preg_match('/^>\s?(.*)$/', $qraw[$qi])) {
+                    $flushQ();
+                    $inner = [];
+                    while ($qi < $qn && preg_match('/^>\s?(.*)$/', $qraw[$qi], $im)) { $inner[] = $im[1]; $qi++; }
+                    $qhtml .= '<blockquote><p>' . implode("<br>\n", array_map('md_inline', $inner)) . '</p></blockquote>';
+                } elseif (trim($qraw[$qi]) === '') {
+                    $flushQ(); $qi++;
+                } else {
+                    $qpara[] = $qraw[$qi]; $qi++;
+                }
+            }
+            $flushQ();
+            $html .= '<blockquote>' . $qhtml . "</blockquote>\n";
+            continue;
+        }
+
+        // 表格：| 表头 | 下一行 |---|---| 分隔（支持左/中/右对齐）
+        if (strpos($raw, '|') !== false && $i + 1 < $count
+            && preg_match('/^\|?[\s:|-]+\|?$/', rtrim($lines[$i + 1]))
+            && strpos($lines[$i + 1], '-') !== false) {
+            $closeList(); $flushPara();
+            $splitRow = function ($row) {
+                $row = trim($row);
+                if (strlen($row) && $row[0] === '|') $row = substr($row, 1);
+                if (strlen($row) && substr($row, -1) === '|') $row = substr($row, 0, -1);
+                return array_map('trim', explode('|', $row));
+            };
+            $heads = $splitRow($raw);
+            $aligns = [];
+            foreach ($splitRow(rtrim($lines[$i + 1])) as $sep) {
+                $l = strlen($sep) && $sep[0] === ':';
+                $r = strlen($sep) && substr($sep, -1) === ':';
+                $aligns[] = ($l && $r) ? 'center' : ($r ? 'right' : 'left');
+            }
+            $i += 2;
+            $html .= '<table><thead><tr>';
+            foreach ($heads as $ci => $hcell) {
+                $html .= '<th style="text-align:' . ($aligns[$ci] ?? 'left') . '">' . md_inline($hcell) . '</th>';
+            }
+            $html .= "</tr></thead><tbody>\n";
+            while ($i < $count && strpos(rtrim($lines[$i]), '|') !== false && rtrim($lines[$i]) !== '') {
+                $cells = $splitRow(rtrim($lines[$i]));
+                $html .= '<tr>';
+                foreach ($heads as $ci => $hcell) {
+                    $html .= '<td style="text-align:' . ($aligns[$ci] ?? 'left') . '">' . md_inline($cells[$ci] ?? '') . '</td>';
+                }
+                $html .= "</tr>\n";
+                $i++;
+            }
+            $html .= "</tbody></table>\n";
             continue;
         }
 
@@ -1013,7 +1124,12 @@ function md_to_html($text) {
                 $cur = rtrim($lines[$i]);
                 $mm = [];
                 if ($type === 'ul' && preg_match('/^\s*[-*+]\s+(.*)$/', $cur, $mm)) {
-                    $html .= '<li>' . md_inline($mm[1]) . "</li>\n";
+                    if (preg_match('/^\[([ xX])\]\s+(.*)$/', $mm[1], $tm)) {
+                        $checked = strtolower($tm[1]) === 'x' ? ' checked' : '';
+                        $html .= '<li class="qm-task"><input type="checkbox" disabled' . $checked . '> ' . md_inline($tm[2]) . "</li>\n";
+                    } else {
+                        $html .= '<li>' . md_inline($mm[1]) . "</li>\n";
+                    }
                     $i++;
                     continue;
                 }
@@ -1034,6 +1150,24 @@ function md_to_html($text) {
     }
     $closeList();
     $flushPara();
+
+    if ($footnotes) {
+        $order = [];
+        $html = preg_replace_callback('/\[\^([^\]]+)\]/', function ($m) use ($footnotes, &$order) {
+            if (!isset($footnotes[$m[1]])) return $m[0];
+            if (!in_array($m[1], $order, true)) $order[] = $m[1];
+            $n = array_search($m[1], $order, true) + 1;
+            return '<sup class="qm-fn-ref"><a href="#fn-' . e($m[1]) . '" id="fnref-' . e($m[1]) . '">' . $n . '</a></sup>';
+        }, $html);
+        if ($order) {
+            $html .= '<hr><section class="qm-footnotes"><ol>' . "\n";
+            foreach ($order as $fid) {
+                $html .= '<li id="fn-' . e($fid) . '">' . md_inline($footnotes[$fid])
+                    . ' <a href="#fnref-' . e($fid) . '">&#8617;</a></li>' . "\n";
+            }
+            $html .= "</ol></section>\n";
+        }
+    }
 
     return $html;
 }
@@ -1261,14 +1395,14 @@ function qm_render_comment_items($tree, $totalComments) {
         foreach ($nodes as $c) $n += 1 + $countKids($c['children'] ?? []);
         return $n;
     };
-    $render = function ($node, $depth = 0) use (&$render, &$out, $countKids, $hl, $cap) {
+    $render = function ($node, $depth = 0, $parentName = '') use (&$render, &$out, $countKids, $hl, $cap) {
         $parentId = (int)($node['parent_id'] ?? 0);
         $avatarUrl = qm_avatar_url((string)($node['author_email'] ?? ''), 40);
         $allow = get_setting('allow_comments', '1');
         $out .= '<div class="comment-item comment-depth-' . min($depth, 6) . ($parentId ? ' is-reply' : '') . '" id="comment-' . (int)$node['id'] . '">' . "\n";
         $out .= '<div class="comment-meta">'
             . '<img class="comment-avatar" src="' . e($avatarUrl) . '" alt="" width="26" height="26" loading="lazy" style="width:26px;height:26px;border-radius:50%;vertical-align:middle;margin-right:6px;">'
-            . ($parentId ? '<span class="reply-badge">回复</span>' : '')
+            . ($parentId ? '<span class="reply-badge">回复 <a href="#comment-' . $parentId . '">@' . e($parentName) . '</a></span>' : '')
             . '<strong>' . e($node['author_name']) . '</strong>';
         if (!empty($node['author_url']) && preg_match('#^https?://#i', $node['author_url'])) {
             $out .= '(<a href="' . e($node['author_url']) . '" target="_blank" rel="noopener nofollow">主页</a>)';
@@ -1285,8 +1419,9 @@ function qm_render_comment_items($tree, $totalComments) {
             $kidsCount = $countKids($node['children']);
             $out .= '<button type="button" class="qm-replies-toggle" data-target="kids-' . (int)$node['id'] . '" data-count="' . $kidsCount . '" aria-expanded="false"'
                 . ' style="margin:6px 0 2px;border:1px dashed #ccc;background:transparent;font-size:12px;padding:2px 12px;border-radius:999px;cursor:pointer;color:#888;">展开回复（' . $kidsCount . ' 条）</button>' . "\n";
-            $out .= '<div class="comment-children" id="kids-' . (int)$node['id'] . '" style="display:none;">' . "\n";
-            foreach ($node['children'] as $child) $render($child, $depth + 1);
+            // 深层嵌套（第 6 层起）不再继续缩进，避免回复被挤压
+            $out .= '<div class="comment-children' . ($depth >= 5 ? ' flat' : '') . '" id="kids-' . (int)$node['id'] . '" style="display:none;">' . "\n";
+            foreach ($node['children'] as $child) $render($child, $depth + 1, (string)($node['author_name'] ?? ''));
             $out .= '</div>' . "\n";
         }
         $out .= '</div>' . "\n";

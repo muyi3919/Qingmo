@@ -4,7 +4,7 @@ $adminPageTitle = isset($_GET['id']) ? '编辑文章' : '写文章';
 
 $id = (int)($_GET['id'] ?? 0);
 $post = ['title' => '', 'slug' => '', 'content' => '', 'md_source' => '', 'format' => 'md', 'summary' => '', 'category_id' => '', 'status' => 1, 'tags' => []];
-$msg = '';
+$msg = isset($_GET['created']) ? '文章已发布。' : '';
 $err = '';
 
 if ($id) {
@@ -53,6 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ];
             if ($data['slug'] === '') $data['slug'] = slugify($title);
 
+            $idWasExisting = (bool)$id;
             if ($id) {
                 $data = array_replace($post, $data);
                 $data['author_id'] = $post['author_id'] ?? $_SESSION['admin_id'];
@@ -77,6 +78,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             refresh_all_categories();
+            if (!$idWasExisting) {
+                // 首次发布后跳转到带文章 ID 的编辑地址，避免留在无 ID 页面再次保存成新文章
+                header('Location: index.php?page=post-edit&id=' . $id . '&created=1');
+                exit;
+            }
             $post = load_post($id);
             $isMd = $format === 'md';
         }
@@ -328,8 +334,9 @@ include __DIR__ . '/_header.php';
         else if (currentView === 'rich') state.html = richArea.innerHTML;
         else if (currentView === 'source') state.html = sourceArea.value;
     }
-    function applyView(view) {
-        syncState();
+    function applyView(view, skipSync) {
+        // 初始显示时输入框还是空的，不能先 sync，否则会覆盖刚加载的正文
+        if (!skipSync) syncState();
         currentView = view;
         // 更新可见输入框内容
         if (view === 'md') { mdArea.value = state.md; }
@@ -509,8 +516,8 @@ include __DIR__ . '/_header.php';
         }
     });
 
-    // 初始显示
-    applyView(currentView);
+    // 初始显示（跳过 sync，保留刚加载的正文）
+    applyView(currentView, true);
 })();
 </script>
 

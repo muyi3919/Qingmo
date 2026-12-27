@@ -41,6 +41,61 @@ if (isset($argv[1])) {
     save_data(DATA_DIR . '/atomic.php', ['value' => 1]);
     save_data(DATA_DIR . '/atomic.php', ['value' => 2]);
     check((include DATA_DIR . '/atomic.php')['value'] === 2, 'atomic replacement stores complete PHP');
+    // 发布 → 留在原页修改 → 重新打开：ID 不变、原正文回显、未选分类归到「未分类」
+    save_categories([
+        ['id' => 1, 'name' => '未分类', 'slug' => 'uncategorized', 'description' => '默认分类', 'post_count' => 0],
+        ['id' => 2, 'name' => '技术', 'slug' => 'tech', 'description' => '', 'post_count' => 0],
+    ]);
+    $newId = next_post_id();
+    save_post($newId, ['title' => 'Rich post', 'content' => '<p>original body</p>', 'format' => 'html',
+        'category_id' => 0, 'status' => 1, 'created_at' => time(), 'updated_at' => time()]);
+    $published = load_post($newId);
+    check((int)$published['category_id'] === 1, 'empty category saved as uncategorized id');
+    $published['title'] = 'Rich post edited';
+    save_post($newId, $published);
+    $reopened = load_post($newId);
+    check((int)$reopened['id'] === $newId && count(load_posts()) === 13, 're-save keeps same post id, no duplicate');
+    check($reopened['content'] === '<p>original body</p>', 'original rich text body is echoed back');
+    // 编辑页行为（无浏览器环境时以源码断言覆盖）：首次发布跳转带 ID 地址、初始显示不覆盖正文
+    $editorSrc = file_get_contents(dirname(__DIR__) . '/admin/post-edit.php');
+    check(strpos($editorSrc, "header('Location: index.php?page=post-edit&id='") !== false, 'create redirects to edit url with id');
+    check(strpos($editorSrc, 'applyView(currentView, true)') !== false, 'editor init does not sync empty area over loaded body');
+    // 子目录部署时 site_base_url 保留目录（RSS 链接不丢目录）
+    $_SERVER['HTTP_HOST'] = 'example.test';
+    $_SERVER['HTTPS'] = 'on';
+    $_SERVER['SCRIPT_NAME'] = '/blog/rss.php';
+    check(site_base_url() === 'https://example.test/blog', 'subdir rss base url keeps directory');
+    $_SERVER['SCRIPT_NAME'] = '/blog/admin/index.php';
+    check(site_base_url() === 'https://example.test/blog', 'subdir admin base url keeps directory');
+    $_SERVER['SCRIPT_NAME'] = '/rss.php';
+    check(site_base_url() === 'https://example.test', 'root base url unchanged');
+    // Markdown 扩展：表格对齐 / 任务列表 / 脚注 / 嵌套引用 / 转义 / 裸 URL / 安全行内 HTML
+    $md = md_to_html("| a | b |\n| :- | -: |\n| 1 | 2 |\n\n- [x] done\n- [ ] todo\n\n> outer\n> > inner\n\n\\*not italic\\* https://example.com/x. <mark>hi</mark> <script>alert(1)</script> note[^1]\n\n[^1]: footnote text");
+    check(strpos($md, '<th style="text-align:left">a</th>') !== false && strpos($md, '<td style="text-align:right">2</td>') !== false, 'markdown table with alignment');
+    check(strpos($md, 'class="qm-task"><input type="checkbox" disabled checked') !== false, 'markdown task list checked');
+    check(strpos($md, '<blockquote><p>outer</p><blockquote><p>inner</p></blockquote></blockquote>') !== false, 'markdown nested blockquote');
+    check(strpos($md, '*not italic*') !== false && strpos($md, '<em>not') === false, 'markdown escaped asterisk stays literal');
+    check(strpos($md, '<a href="https://example.com/x"') !== false, 'markdown bare url autolinked');
+    check(strpos($md, '<mark>hi</mark>') !== false && strpos($md, '<script>') === false, 'markdown safe inline html only');
+    check(strpos($md, 'id="fn-1"') !== false && strpos($md, 'footnote text') !== false, 'markdown footnote rendered');
+    // 评论深层嵌套：回复 @父昵称徽标 + 第 6 层起 flat
+    $mkNode = function ($id, $pid, $name, $kids) {
+        return ['id' => $id, 'parent_id' => $pid, 'author_name' => $name, 'author_email' => '', 'author_url' => '', 'content' => 'c' . $id, 'created_at' => time(), 'children' => $kids];
+    };
+    $chain = $mkNode(7, 6, 'L7', []);
+    for ($d = 6; $d >= 1; $d--) $chain = $mkNode($d, $d - 1, 'L' . $d, [$chain]);
+    $byId = []; $walk = function ($n) use (&$walk, &$byId) { $byId[$n['id']] = $n; foreach ($n['children'] as $c) $walk($c); };
+    $walk($chain);
+    $deepHtml = qm_render_comment_items(['top' => [$chain], 'by_id' => $byId], 7);
+    check(strpos($deepHtml, '回复 <a href="#comment-1">@L1</a>') !== false, 'reply badge links parent nickname');
+    check(substr_count($deepHtml, 'comment-children flat') === 1, 'deep nesting flattens from layer 6');
+    // 后台评论分页 / 前台展开 10 层 / 核心资源（源码断言）
+    $adminSrc = file_get_contents(dirname(__DIR__) . '/admin/comments.php');
+    check(strpos($adminSrc, '$perPage = 20') !== false && strpos($adminSrc, '($b[') !== false, 'admin comments newest first with pagination');
+    check(strpos($adminSrc, '$page - 2') !== false && strpos($adminSrc, '…') !== false, 'admin pager window with ellipsis');
+    $indexSrc = file_get_contents(dirname(__DIR__) . '/index.php');
+    check(substr_count($indexSrc, 'openLevels(div, 10)') + substr_count($indexSrc, 'openLevels(box, 10)') === 2, 'expand replies opens 10 levels (comments + guestbook)');
+    check(file_exists(dirname(__DIR__) . '/assets/qingmo-core.css') && file_exists(dirname(__DIR__) . '/assets/qingmo-core.js'), 'core css/js assets present');
     exit;
 }
 $root = sys_get_temp_dir() . '/qingmo-test-' . bin2hex(random_bytes(8));

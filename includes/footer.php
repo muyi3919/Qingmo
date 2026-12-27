@@ -260,6 +260,7 @@
     }, true);
 })();
 </script>
+<script src="assets/qingmo-core.js?v=<?php echo QM_VERSION; ?>" defer></script>
 <?php foreach (theme_js_urls('footer') as $qmThemeFootJs): ?>
 <script src="<?php echo e($qmThemeFootJs); ?>?v=<?php echo QM_VERSION; ?>" defer></script>
 <?php endforeach; ?>

@@ -1,0 +1,54 @@
+/* Qingmo 核心通用样式（与主题无关，中性配色）
+   主题 CSS 会整体替代 assets/style.css，故核心功能样式单独成文件、
+   在主题 CSS 之后加载，保证任何主题下都生效。主题可用同名选择器覆盖。 */
+
+/* ---- Markdown 扩展 ---- */
+.post-content table, .comment-content table {
+    border-collapse: collapse;
+    margin: 12px 0;
+    max-width: 100%;
+    display: block;
+    overflow-x: auto;
+}
+.post-content th, .post-content td,
+.comment-content th, .comment-content td {
+    border: 1px solid #d1d5db;
+    padding: 6px 10px;
+    font-size: 14px;
+}
+.post-content thead th, .comment-content thead th { background: #f3f4f6; }
+.post-content li.qm-task, .comment-content li.qm-task { list-style: none; margin-left: -1.2em; }
+.post-content li.qm-task input, .comment-content li.qm-task input { margin-right: 6px; vertical-align: middle; }
+.qm-fn-ref a { text-decoration: none; }
+.qm-footnotes { font-size: 13px; color: #4b5563; }
+.qm-footnotes ol { padding-left: 1.6em; }
+.post-content kbd, .comment-content kbd {
+    background: #f3f4f6; border: 1px solid #d1d5db; border-bottom-width: 2px;
+    border-radius: 4px; padding: 0 5px; font-size: .9em;
+}
+.post-content mark, .comment-content mark { background: #fef08a; padding: 0 2px; }
+
+/* ---- 代码块：语言标记 + 常驻复制按钮 ---- */
+.qm-code-wrap { position: relative; }
+.qm-code-lang {
+    position: absolute; top: 6px; left: 10px;
+    font-size: 11px; letter-spacing: .06em; text-transform: uppercase;
+    color: #9ca3af; pointer-events: none; user-select: none;
+}
+.qm-code-wrap.has-lang pre { padding-top: 26px; }
+.qm-code-copy {
+    position: absolute; top: 6px; right: 8px;
+    font-size: 12px; line-height: 1; padding: 5px 10px;
+    border: 1px solid #d1d5db; border-radius: 6px;
+    background: #fff; color: #374151; cursor: pointer;
+}
+.qm-code-copy:hover { background: #f3f4f6; }
+
+/* ---- 评论：深层嵌套缩进封顶 ---- */
+.comment-children.flat {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: none;
+}
+.reply-badge a { color: inherit; text-decoration: none; }
+.reply-badge a:hover { text-decoration: underline; }

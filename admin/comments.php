@@ -59,9 +59,16 @@ $comments = load_comments();
 if ($status !== null) {
     $comments = array_filter($comments, function ($c) use ($status) { return $c['status'] == $status; });
 }
+// 新评论在前，方便审核（2026-12-27）
 usort($comments, function ($a, $b) {
-    return ($a['id'] ?? 0) <=> ($b['id'] ?? 0);
+    return ($b['id'] ?? 0) <=> ($a['id'] ?? 0);
 });
+$comments = array_values($comments);
+$totalComments = count($comments);
+$perPage = 20;
+$totalPages = max(1, (int)ceil($totalComments / $perPage));
+$page = min($totalPages, max(1, (int)($_GET['p'] ?? 1)));
+$comments = array_slice($comments, ($page - 1) * $perPage, $perPage);
 
 $posts = load_posts();
 $postTitles = [];
@@ -69,21 +76,48 @@ foreach ($posts as $p) {
     $postTitles[$p['id']] = $p['title'];
 }
 $token = csrf_token();
-$filterQuery = $status === null ? '' : '&status=' . $status;
+$filterQuery = ($status === null ? '' : '&status=' . $status) . '&p=' . $page;
+$pagerBase = 'index.php?page=comments' . ($status === null ? '' : '&status=' . $status) . '&p=';
+$btn = 'display:inline-block;min-width:30px;text-align:center;padding:4px 10px;margin:0 2px;border:1px solid #cbd5e1;border-radius:999px;background:#fff;color:#334155;text-decoration:none;font-size:13px;';
+$cur = 'display:inline-block;min-width:30px;text-align:center;padding:4px 10px;margin:0 2px;border:1px solid #1f2937;border-radius:999px;background:#1f2937;color:#fff;font-size:13px;font-weight:700;';
+$pagerHtml = '<div style="margin:14px 0;display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap;">'
+    . '<span style="color:#888;font-size:13px;margin-right:8px;">共 ' . $totalComments . ' 条 · 第 ' . $page . ' / ' . $totalPages . ' 页</span>';
+if ($page > 1) $pagerHtml .= '<a style="' . $btn . '" href="' . $pagerBase . ($page - 1) . '">上一页</a>';
+// 页码窗口：首尾 + 当前页前后 2 页，中间省略（100 页也不铺满）
+$window = [];
+foreach ([1, 2, $page - 2, $page - 1, $page, $page + 1, $page + 2, $totalPages - 1, $totalPages] as $n) {
+    if ($n >= 1 && $n <= $totalPages) $window[$n] = true;
+}
+$window = array_keys($window); sort($window);
+$prevN = 0;
+foreach ($window as $i) {
+    if ($prevN && $i > $prevN + 1) $pagerHtml .= '<span style="color:#94a3b8;padding:0 2px;">…</span>';
+    $pagerHtml .= $i === $page
+        ? '<span style="' . $cur . '">' . $i . '</span>'
+        : '<a style="' . $btn . '" href="' . $pagerBase . $i . '">' . $i . '</a>';
+    $prevN = $i;
+}
+if ($page < $totalPages) $pagerHtml .= '<a style="' . $btn . '" href="' . $pagerBase . ($page + 1) . '">下一页</a>';
+$pagerHtml .= '</div>';
 
 include __DIR__ . '/_header.php';
 ?>
 
-<p>
-    <a href="index.php?page=comments">全部</a> |
-    <a href="index.php?page=comments&status=1">已审核</a> |
-    <a href="index.php?page=comments&status=0">待审核</a>
+<?php
+$tabBtn = 'display:inline-block;padding:5px 16px;margin-right:6px;border:1px solid #cbd5e1;border-radius:999px;background:#fff;color:#334155;text-decoration:none;font-size:13px;';
+$tabCur = 'display:inline-block;padding:5px 16px;margin-right:6px;border:1px solid #1f2937;border-radius:999px;background:#1f2937;color:#fff;font-size:13px;font-weight:700;';
+?>
+<p style="margin:12px 0;">
+    <a style="<?php echo $status === null ? $tabCur : $tabBtn; ?>" href="index.php?page=comments">全部</a>
+    <a style="<?php echo $status === 1 ? $tabCur : $tabBtn; ?>" href="index.php?page=comments&status=1">已审核</a>
+    <a style="<?php echo $status === 0 ? $tabCur : $tabBtn; ?>" href="index.php?page=comments&status=0">待审核</a>
 </p>
 
 <?php if ($msg): ?>
     <div class="msg success"><?php echo e($msg); ?></div>
 <?php endif; ?>
 
+<?php echo $pagerHtml; ?>
 <table class="admin-table">
     <tr>
         <th>ID</th><th>评论者</th><th>邮箱</th><th>内容</th><th>文章</th><th>状态</th><th>时间</th><th>操作</th>
@@ -108,5 +142,6 @@ include __DIR__ . '/_header.php';
     </tr>
     <?php endforeach; ?>
 </table>
+<?php echo $pagerHtml; ?>
 
 <?php include __DIR__ . '/_footer.php'; ?>

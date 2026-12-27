@@ -337,15 +337,34 @@ switch ($page) {
                 }
             }
         })();
-        // 回复折叠/展开（楼层默认收起）
+        // 回复折叠/展开（楼层默认收起；一次展开 10 层，收起重置子孙）
         (function () {
             document.addEventListener('click', function (e) {
                 var btn = e.target.closest ? e.target.closest('.qm-replies-toggle') : null;
                 if (!btn) return;
                 var div = document.getElementById(btn.getAttribute('data-target'));
                 if (!div) return;
+                var openLevels = function (box, levels) {
+                    box.style.display = '';
+                    if (levels <= 1) return;
+                    box.querySelectorAll(':scope > .comment-item > .qm-replies-toggle').forEach(function (b) {
+                        var d = document.getElementById(b.getAttribute('data-target'));
+                        if (!d) return;
+                        b.setAttribute('aria-expanded', 'true');
+                        b.textContent = '收起回复';
+                        openLevels(d, levels - 1);
+                    });
+                };
+                var closeAll = function (box) {
+                    box.style.display = 'none';
+                    box.querySelectorAll('.comment-children').forEach(function (d) { d.style.display = 'none'; });
+                    box.querySelectorAll('.qm-replies-toggle').forEach(function (b) {
+                        b.setAttribute('aria-expanded', 'false');
+                        b.textContent = '展开回复（' + (b.getAttribute('data-count') || '') + ' 条）';
+                    });
+                };
                 var isOpen = div.style.display !== 'none';
-                div.style.display = isOpen ? 'none' : '';
+                if (isOpen) { closeAll(div); } else { openLevels(div, 10); }
                 btn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
                 btn.textContent = isOpen
                     ? '展开回复（' + (btn.getAttribute('data-count') || '') + ' 条）'
@@ -477,14 +496,33 @@ switch ($page) {
                 cancelBtn.style.display = 'none';
             });
 
-            // 展开/收起某条留言的回复
+            // 展开/收起某条留言的回复（一次展开 10 层，收起重置子孙）
             document.addEventListener('click', function (e) {
                 var btn = e.target && e.target.closest ? e.target.closest('.qm-replies-toggle') : null;
                 if (!btn) return;
                 var box = document.getElementById(btn.getAttribute('data-target'));
                 if (!box) return;
+                var openLevels = function (box, levels) {
+                    box.style.display = '';
+                    if (levels <= 1) return;
+                    box.querySelectorAll(':scope > .comment-item > .qm-replies-toggle').forEach(function (b) {
+                        var d = document.getElementById(b.getAttribute('data-target'));
+                        if (!d) return;
+                        b.setAttribute('aria-expanded', 'true');
+                        b.textContent = '收起回复';
+                        openLevels(d, levels - 1);
+                    });
+                };
+                var closeAll = function (box) {
+                    box.style.display = 'none';
+                    box.querySelectorAll('.comment-children').forEach(function (d) { d.style.display = 'none'; });
+                    box.querySelectorAll('.qm-replies-toggle').forEach(function (b) {
+                        b.setAttribute('aria-expanded', 'false');
+                        b.textContent = '展开回复（' + (b.getAttribute('data-count') || '') + ' 条）';
+                    });
+                };
                 var isOpen = box.style.display !== 'none';
-                box.style.display = isOpen ? 'none' : '';
+                if (isOpen) { closeAll(box); } else { openLevels(box, 10); }
                 btn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
                 var n = btn.getAttribute('data-count') || '';
                 btn.textContent = isOpen ? ('展开回复（' + n + ' 条）') : '收起回复';
