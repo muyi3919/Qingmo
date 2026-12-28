@@ -1,7 +1,7 @@
 # 安全政策
 
 ## 报告漏洞
-发现安全问题请不要直接开公开 issue，先邮件联系维护者：yomi@kinexion.cv，主题带 [Qingmo Security]。
+发现安全问题请不要直接开公开 issue，先邮件联系维护者：shuzhishaoju@gmail.com，主题带 [Qingmo Security]。
 写清影响版本、复现步骤、影响范围。收到后会尽快回复，修复发布后再公开致谢（除非你要求匿名）。
 
 ## 支持版本
