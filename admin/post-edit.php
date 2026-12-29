@@ -3,6 +3,7 @@ require_once __DIR__ . '/_guard.php';
 $adminPageTitle = isset($_GET['id']) ? '编辑文章' : '写文章';
 
 $id = (int)($_GET['id'] ?? 0);
+if ($id<0) {http_response_code(400);exit('文章编号无效');}
 $post = ['title' => '', 'slug' => '', 'content' => '', 'md_source' => '', 'format' => 'md', 'summary' => '', 'category_id' => '', 'status' => 1, 'tags' => []];
 $msg = isset($_GET['created']) ? '文章已发布。' : '';
 $err = '';
@@ -83,7 +84,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if(isset($_POST['local_slot'])&&preg_match('/^[a-z0-9-]{1,64}$/D',$_POST['local_slot'])){
                 $_SESSION['folio_saved_slot']='qingmo.work.'.hash('sha256',ROOT_DIR.':'.$_SESSION['admin_id'].':'.($idWasExisting?$id:0)).'.'.$_POST['local_slot'];
             }
-            save_data($draftPath,[]);
+            if($idWasExisting)save_data($draftPath,[]);
+            elseif(is_file($draftPath))unlink($draftPath);
             $draft=[];
             $baseVersion=f_base(load_post($id));
             refresh_all_categories();
@@ -118,9 +120,10 @@ include __DIR__ . '/_header.php';
 
 <form method="post" class="admin-form qm-editor-form" id="postForm" data-draft-key="<?=e(hash('sha256',ROOT_DIR.':'.$_SESSION['admin_id'].':'.$id))?>">
     <?php csrf_field(); ?>
+    <input type="hidden" name="work_id" value="<?=e($draftKey)?>">
     <input type="hidden" name="base_version" value="<?=$baseVersion?>">
     <input type="hidden" name="draft_version" value="<?=e($draft['version']??'')?>">
-    <script src="../assets/folio-drafts.js"></script>
+    <script src="../assets/folio-drafts.js?v=2"></script>
     <input type="hidden" name="editor_format" id="editorFormat" value="<?php echo $isMd ? 'md' : 'html'; ?>">
     <input type="hidden" name="content" id="contentFinal">
     <input type="hidden" name="md_source" id="mdSourceFinal">
@@ -134,6 +137,18 @@ include __DIR__ . '/_header.php';
     <button type="button" id="saveWork">存草稿</button>
     <details class="versions"><summary>草稿与修订</summary>
     <div>
+    <?php if(!$id):
+        $pending=[];
+        foreach(glob($draftPrefix.'*.php')?:[] as $path){
+            $key=substr($path,strlen($draftPrefix),-4);
+            if(!preg_match('/^(?:new[a-f0-9]{24}|0)$/D',$key))continue;
+            $item=load_data($path,[]);
+            if($item)$pending[$key]=['time'=>$item['time'],'title'=>$item['title']];
+        }
+        uasort($pending,fn($a,$b)=>$b['time']<=>$a['time']);
+        foreach($pending as $key=>$item): ?>
+        <p><a href="index.php?page=post-edit&amp;work_id=<?=e((string)$key)?>"><?=e($item['title']?:'未命名草稿')?> · <?=date('m-d H:i:s',$item['time'])?></a></p>
+        <?php endforeach;endif; ?>
     <?php $choices=($draft?['current'=>$draft]:[])+$history; ?>
     <select id="workList" style="width:auto"><option value="">工作草稿与历史版本</option>
     <?php foreach($choices as $idx=>$snap):?><option value="<?=$idx?>"><?=$idx==='current'?'草稿':'修订'?> · <?=date('m-d H:i:s',$snap['time'])?> <?=e(mb_substr($snap['title'],0,12))?></option><?php endforeach?>

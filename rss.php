@@ -6,6 +6,7 @@
  *  - CDATA 内容安全处理 "]]>"（拆分为 ]]]]><![CDATA[>）
  *  - 提供全文 content:encoded、作者 dc:creator、分类/标签、更新时间与 atom:link
  */
+define('QM_PUBLIC_READ',true);
 require_once __DIR__ . '/includes/functions.php';
 
 function qm_xml($s) {
@@ -16,11 +17,7 @@ function qm_cdata($s) {
     return str_replace(']]>', ']]]]><![CDATA[>', (string)$s);
 }
 
-$posts = load_posts(['status' => 1]);
-// Feed 必须严格按发布时间倒序：load_posts 是首页排序（置顶优先），
-// 直接复用会让置顶旧文排在最新文章前面，订阅读者误以为没有更新。
-usort($posts, function ($a, $b) { return (int)($b['created_at'] ?? 0) <=> (int)($a['created_at'] ?? 0); });
-$posts = array_slice($posts, 0, 20);
+[$posts] = qm_post_window(1,20,[],null,true);
 $config = load_config();
 $siteTitle = $config['site_title'] ?? '我的轻墨博客';
 $siteDesc = $config['site_description'] ?? '';

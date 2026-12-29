@@ -39,10 +39,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
                 $page='home';$pageTitle='首页预览';
                 ob_start();include ROOT_DIR.'/includes/header.php';
                 header('Cache-Control: no-store');
-                $postList=qm_render_posts_list_page('home',1);
-                $public=load_posts(['status'=>1]);
-                $pg=paginate(count($public),1,(int)get_setting('posts_per_page',10));
-                $list=qm_view('post-list',$postList['html'],['items'=>array_slice($public,0,$pg['perPage']),'pagination'=>$pg]);
+                $window=qm_post_window(1);
+                $postList=qm_render_posts_list_page('home',1,0,$window);
+                $list=qm_view('post-list',$postList['html'],['items'=>$window[0],'pagination'=>$window[1]]);
                 f_home($f,'<div class="post-list"><div>'.$list.'</div></div>');
                 include ROOT_DIR.'/includes/footer.php';
                 echo str_replace('<head>','<head><base href="../">',ob_get_clean());
@@ -78,7 +77,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 }
 include __DIR__.'/_header.php';
 $row=$f[$tab][$key]??['public'=>true,'nav'=>true,'images'=>[],'refs'=>[]];
-if($error)$row=array_replace($row,$_POST,['public'=>isset($_POST['public']),'nav'=>isset($_POST['nav'])]);
+if($error){
+    $row=array_replace($row,$_POST,[
+        'format'=>($_POST['editor_format']??'md')==='html'?'html':'md',
+        'public'=>isset($_POST['public']),'nav'=>isset($_POST['nav'])
+    ]);
+}
 ?>
 <div class="studio">
 <?php if($error)echo '<p role="alert">'.e($error).'</p>';elseif(isset($_GET['ok']))echo '<p>已保存 · <a href="../index.php" target="_blank">查看网站 ↗</a></p>';?>
@@ -124,9 +128,9 @@ $design=['博客'=>'journal','摄影'=>'gallery','作品集'=>'portfolio'][$name
 <p><?=count($all)?> 篇文章（含草稿） · <?=count($comments)?> 条评论 · <?=count($media)?> 张图片</p>
 <p>缺少对应文章的评论 <?=count($lost)?> 条 · 数据目录<?=is_writable(DATA_DIR)?'可写':'不可写'?> · 当前主题 <?=e(get_active_theme())?></p>
 <p>下一篇文章编号基准 <?= (int)load_data(DATA_DIR.'/counter.php',0) ?> · 最大已用编号 <?=max(array_merge([0],array_column($all,'id')))?> · 已启用插件 <?=count((array)get_setting('active_plugins',[]))?> 个</p>
-<p>保留 v2 文章、评论与上传路径。下载包包含文章、草稿、公开评论、分类、相册等内容及原图。请妥善保管。账号、站点配置、插件和修订历史不随包迁移。</p>
+<p>保留 v2 文章、评论与上传路径。下载包包含已保存的文章（含草稿状态）、公开评论、公开留言、友链、分类、相册等内容及原图。请妥善保管。账号、站点配置、插件、未发布的工作副本和修订历史不随包迁移。</p>
 <button type="submit" class="save">下载内容搬家包 ZIP</button>
-<p>仅在未安装的新版程序副本中运行 <code>php folio-import.php 搬家包路径.zip</code>。导入后使用新账号检查文章、评论与图片，再切换站点。旧站可保留用于回退。</p>
+<p>仅在未安装的新版程序副本中运行 <code>php folio-import.php 搬家包路径.zip https://example.org/blog</code>。省略目标网址时，包内本站上传图片改为相对路径。导入后使用新账号检查文章、评论与图片，再切换站点。旧站可保留用于回退。</p>
 <?php else:?>
 <?php if($key):?><p>正在编辑 · <a href="<?=e($base)?>">返回列表</a></p><?php endif?>
 <?php if($tab!=='media'):?>
@@ -163,7 +167,7 @@ $bin=f_bin();?>
 <input type="search" id="findMedia"  placeholder="按文件名或月份查找" aria-label="查找媒体">
 <div id="choices" class="<?=$tab==='media'?'media-grid':''?>">
 <?php foreach(array_unique(array_merge($row['images'],array_keys($media))) as $m):if(!isset($media[$m]))continue;?>
-<div class="line" data-path="<?=e($media[$m])?>"><label><?php if($tab!=='media'):?><input type="checkbox" name="images[]" value="<?=e($m)?>" <?=in_array($m,$row['images'])?'checked':''?>><?php endif?><img loading="lazy" src="../<?=e(f_thumb($media[$m]))?>" width="64" alt="<?=e(basename($media[$m]))?>"></label><a target="_blank" href="../<?=e($media[$m])?>">原图 ↗</a>
+<div class="line" data-path="<?=e($media[$m])?>"><label><?php if($tab!=='media'):?><input type="checkbox" name="images[]" value="<?=e($m)?>" <?=in_array($m,$row['images'])?'checked':''?>><?php endif?><img loading="lazy" src="thumbnail.php?path=<?=rawurlencode($media[$m])?>" width="64" alt="<?=e(basename($media[$m]))?>"></label><a target="_blank" href="../<?=e($media[$m])?>">原图 ↗</a>
 <?php if($tab==='media'):?>
 <?php if($refs[$m]):?><details><summary><?=count($refs[$m])?> 处引用</summary><?php foreach($refs[$m] as $ref):?><small style="display:block"><?=e($ref)?></small><?php endforeach?></details>
 <?php else:?><button name="trash" value="<?=e($m)?>" onclick="return confirm('未检测到站内引用。离线草稿或外部网站可能仍在使用，移入回收站？')">移入回收站</button><?php endif?>

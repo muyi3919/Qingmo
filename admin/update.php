@@ -12,7 +12,15 @@
  */
 require_once __DIR__ . '/_guard.php';
 require_once ROOT_DIR.'/includes/folio-upgrade.php';
-$upgrader=new FolioUpgrade(ROOT_DIR);
+try{
+    $upgrader=new FolioUpgrade(ROOT_DIR);
+}catch(Throwable $problem){
+    $adminPageTitle='系统更新';
+    include __DIR__.'/_header.php';
+    echo '<p role="alert">更新不可用：'.e($problem->getMessage()).' 请确认 data 为实际目录，暂不支持符号链接。</p>';
+    include __DIR__.'/_footer.php';
+    return;
+}
 $adminPageTitle = '系统更新';
 
 $msg = '';
@@ -106,6 +114,8 @@ function qm_ota_run_update($otaRepo, $otaBranch, $otaZipUrl) {
             . '/zip/refs/heads/' . rawurlencode($otaBranch);
     }
 
+    // Do not serialize readers or writers behind a remote download.
+    qm_storage_lock(LOCK_UN);
     $res = qm_ota_http($zipUrl);
     if (!$res['ok']) {
         return '更新包下载失败：' . $res['error']
@@ -162,6 +172,9 @@ function qm_ota_run_update($otaRepo, $otaBranch, $otaZipUrl) {
     }
 
     try{
+        qm_storage_lock(LOCK_EX);
+        $GLOBALS['_qm_data_cache']=[];
+        clearstatcache(true);
         $copied=(new FolioUpgrade(ROOT_DIR))->install($base);
     }catch(Throwable $problem){
         return '更新停止：'.$problem->getMessage().'。请检查下方还原点。';
@@ -177,19 +190,23 @@ function qm_ota_run_update($otaRepo, $otaBranch, $otaZipUrl) {
 
 /* ================= 配置 ================= */
 $otaRepo   = trim((string)get_setting('ota_repo', 'muyi3919/Qingmo'));
-$otaBranch = trim((string)get_setting('ota_branch', 'main'));
+$otaBranch = trim((string)get_setting('ota_branch', 'v3-Beta'));
 $otaZipUrl = trim((string)get_setting('ota_zip_url', ''));
 
 /* ================= 处理动作 ================= */
-if (isset($_GET['action'])) {
+if ($_SERVER['REQUEST_METHOD']==='GET' && isset($_GET['action'])) {
     if (!isset($_GET['token']) || !verify_csrf($_GET['token'] ?? '')) {
         die('安全验证失败');
     }
     $action = $_GET['action'];
+    if(in_array($action,['update','check'],true)){
+        csrf_token();
+        session_write_close();
+    }
 
     if ($action === 'check') {
         if ($otaZipUrl !== '') {
-            $info = '当前使用自定义 zip 直链，无法比对版本；可直接点「立即更新」覆盖站点文件。';
+            $info = '当前使用自定义 zip 直链，安装前会校验包内版本，拒绝降级。';
         } else {
             $parts = qm_ota_repo_parts($otaRepo);
             if ($parts === null) {
@@ -198,7 +215,11 @@ if (isset($_GET['action'])) {
                 // 注意：owner 与 repo 必须分开编码
                 $api = 'https://api.github.com/repos/' . rawurlencode($parts[0]) . '/' . rawurlencode($parts[1])
                     . '/commits/' . rawurlencode($otaBranch);
+                qm_storage_lock(LOCK_UN);
                 $res = qm_ota_http($api);
+                qm_storage_lock(LOCK_EX);
+                $GLOBALS['_qm_data_cache']=[];
+                clearstatcache(true);
                 if (!$res['ok']) {
                     $err = '无法连接 GitHub API：' . e($res['error'])
                         . '（请确认服务器能访问 api.github.com；若网络受限，可在下方改用「自定义更新包直链」）。';
@@ -265,7 +286,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $cfg = load_config();
         $cfg['ota_repo'] = trim($_POST['ota_repo'] ?? 'muyi3919/Qingmo');
-        $cfg['ota_branch'] = trim($_POST['ota_branch'] ?? 'main');
+        $cfg['ota_branch'] = trim($_POST['ota_branch'] ?? 'v3-Beta');
         $cfg['ota_zip_url'] = trim($_POST['ota_zip_url'] ?? '');
         save_config($cfg);
         $otaRepo = $cfg['ota_repo'];
@@ -324,7 +345,7 @@ include __DIR__ . '/_header.php';
     <label>GitHub 仓库（owner/repo）</label>
     <input type="text" name="ota_repo" value="<?php echo e($otaRepo); ?>" placeholder="muyi3919/Qingmo">
     <label>分支</label>
-    <input type="text" name="ota_branch" value="<?php echo e($otaBranch); ?>" placeholder="main">
+    <input type="text" name="ota_branch" value="<?php echo e($otaBranch); ?>" placeholder="v3-Beta">
     <label>自定义更新包直链（可选，填了则忽略上方仓库）</label>
     <input type="text" name="ota_zip_url" value="<?php echo e($otaZipUrl); ?>" placeholder="https://example.com/qingmo-latest.zip">
     <p><input type="submit" value="保存更新源"></p>

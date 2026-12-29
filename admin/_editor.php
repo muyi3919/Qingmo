@@ -5,7 +5,7 @@
     <details style="margin:8px 0"><summary style="cursor:pointer">从媒体库插入（<?=count($library)?>）</summary>
     <div style="max-height:180px;overflow:auto">
     <?php foreach($library as $asset): ?>
-    <button type="button" data-insert="<?=e(site_base_url().'/'.$asset)?>" title="插入图片"><img loading="lazy" src="../<?=e(f_thumb($asset))?>" width="80" alt="媒体库图片"></button>
+    <button type="button" data-insert="<?=e(site_base_url().'/'.$asset)?>" title="插入图片"><img loading="lazy" src="thumbnail.php?path=<?=rawurlencode($asset)?>" width="80" alt="媒体库图片"></button>
     <?php endforeach ?></div></details><?php endif ?>
     <div class="qm-editor" id="qmEditor">
         <div class="qm-editor-toolbar">

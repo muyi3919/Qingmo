@@ -5,9 +5,11 @@ defined('ROOT_DIR') || exit;
 function f_thumb(string $path,int $size=420): string {
     $src=ROOT_DIR.'/'.$path;
     if(!is_file($src)||!function_exists('imagecreatetruecolor'))return $path;
-    $stamp=hash('sha256',$path.'|'.filemtime($src).'|'.filesize($src).'|'.$size);
+    $jpeg=in_array(strtolower(pathinfo($path,PATHINFO_EXTENSION)),['jpg','jpeg'],true);
+    if($jpeg && (!function_exists('imagejpeg') || !function_exists('exif_read_data')))return $path;
+    $stamp=hash('sha256','v2:'.$path.'|'.filemtime($src).'|'.filesize($src).'|'.$size);
     $dir=ROOT_DIR.'/assets/thumbs';
-    $rel='assets/thumbs/'.$stamp.'.png';
+    $rel='assets/thumbs/'.$stamp.($jpeg?'.jpg':'.png');
     if(is_file(ROOT_DIR.'/'.$rel))return $rel;
     $info=@getimagesize($src);
     if(!$info||min($info[0],$info[1])<1||$info[0]*$info[1]>16000000)return $path;
@@ -27,9 +29,20 @@ function f_thumb(string $path,int $size=420): string {
     $small=imagecreatetruecolor($ow,$oh);
     imagealphablending($small,false);imagesavealpha($small,true);
     imagecopyresampled($small,$im,0,0,0,0,$ow,$oh,$w,$h);
+    unset($im);
+    if($jpeg){
+        $exif=@exif_read_data($src,'IFD0',true);
+        $orientation=(int)($exif['IFD0']['Orientation']??1);
+        if(in_array($orientation,[2,5,7],true))imageflip($small,IMG_FLIP_HORIZONTAL);
+        if($orientation===4)imageflip($small,IMG_FLIP_VERTICAL);
+        $degrees=[3=>180,5=>90,6=>-90,7=>-90,8=>90][$orientation]??0;
+        if($degrees)$small=imagerotate($small,$degrees,0);
+        if(!$small)return $path;
+    }
     $tmp=@tempnam($dir,'qm');
     if(!$tmp)return $path;
-    if(@imagepng($small,$tmp,5)&&filesize($tmp)>0&&@rename($tmp,ROOT_DIR.'/'.$rel))return $rel;
+    $ok=$jpeg?@imagejpeg($small,$tmp,82):@imagepng($small,$tmp,5);
+    if($ok && filesize($tmp)>0 && filesize($tmp)<filesize($src) && @rename($tmp,ROOT_DIR.'/'.$rel))return $rel;
     @unlink($tmp);
     return $path;
 }
@@ -56,7 +69,7 @@ function f_references($media,$f){
     }
     foreach(glob(DATA_DIR.'/*.php') as $file){
         $name=basename($file,'.php');
-        if(in_array($name,['folio','users','counter','login-attempts'],true))continue;
+        if(in_array($name,['folio','users','counter','login-attempts','post-index-v1','post-search-v1'],true))continue;
         $label=match(true){
             str_starts_with($name,'folio-history-')=>'历史修订 #'.(int)substr($name,14),
             str_starts_with($name,'folio-drafts-')=>'工作草稿 #'.(int)substr($name,strrpos($name,'-')+1),
@@ -91,7 +104,7 @@ function f_trash($id,$f){
     foreach([420,1080] as $size){
         $file=$bin.'/'.$id.'.bin';
         $stamp=hash('sha256',$rel.'|'.filemtime($file).'|'.filesize($file).'|'.$size);
-        @unlink(ROOT_DIR.'/assets/thumbs/'.$stamp.'.png');
+        @unlink(ROOT_DIR.'/assets/thumbs/'.$stamp.($jpeg?'.jpg':'.png'));
     }
 }
 function f_untrash($id){

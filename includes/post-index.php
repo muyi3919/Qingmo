@@ -3,8 +3,12 @@ if (!defined('QM_BOOT')) exit;
 
 const QM_POST_INDEX = DATA_DIR . '/post-index-v1.php';
 
+const QM_SEARCH_INDEX = DATA_DIR . '/post-search-v1.php';
+
 // 在写入正文前失效，异常退出也不会留下仍指向旧发布状态的索引。
 function qm_drop_post_index() {
+    clearstatcache(true, QM_SEARCH_INDEX);
+    if(is_file(QM_SEARCH_INDEX) && !@unlink(QM_SEARCH_INDEX))throw new RuntimeException('无法清除搜索缓存');
     clearstatcache(true, QM_POST_INDEX);
     $key = realpath(QM_POST_INDEX) ?: QM_POST_INDEX;
     unset($GLOBALS['_qm_data_cache'][$key]);
@@ -22,7 +26,7 @@ function qm_read_post_index() {
     }
     if (!is_array($rows)) return null;
     foreach ($rows as $row) {
-        if (!is_array($row) || !isset($row['id']) || (int)$row['id'] < 1) return null;
+        if (!is_array($row) || !isset($row['id'],$row['status']) || (int)$row['id'] < 1) return null;
     }
     return $rows;
 }
@@ -35,10 +39,11 @@ function qm_public_index() {
         $rows = qm_read_post_index();
         if (is_array($rows)) return $rows;
         $rows = [];
+        $fields = array_flip(['id','created_at','sticky','title','category_id','tags','status']);
         foreach (glob(POSTS_DIR . '/*.php') ?: [] as $file) {
             $post = include $file;
             if (!is_array($post) || ($post['status'] ?? 0) != 1) continue;
-            $rows[] = array_intersect_key($post, array_flip(['id','created_at','sticky','title','category_id']));
+            $rows[] = array_intersect_key($post, $fields);
         }
         usort($rows, fn($a,$b) => ($b['created_at'] ?? 0) <=> ($a['created_at'] ?? 0));
         save_data(QM_POST_INDEX, $rows);
@@ -46,27 +51,90 @@ function qm_public_index() {
     });
 }
 
-function qm_post_window($page, $size = 0) {
-    if ($size <= 0) $size = (int)get_setting('posts_per_page', 10);
-    // 第三方过滤器可能检查或修改正文，保留其完整文章契约。
-    $filters = $GLOBALS['_qm_hooks']['filters']['qm_posts_list'] ?? [];
-    foreach ($filters as $group) {
-        foreach ($group as $hook) {
-            if ($hook !== 'qm_sticky_sort_posts') {
-                $posts = load_posts(['status'=>1]);
-                $pg = paginate(count($posts), max(1,$page), $size);
-                return [array_slice($posts, $pg['offset'], $pg['perPage']), $pg, count($posts)];
-            }
-        }
+function qm_has_full_filters() {
+    foreach ($GLOBALS['_qm_hooks']['filters']['qm_posts_list'] ?? [] as $group) {
+        foreach ($group as $hook) if ($hook !== 'qm_sticky_sort_posts') return true;
     }
-    $rows = apply_filters('qm_posts_list', qm_public_index(), ['status'=>1]);
+    return false;
+}
+
+function qm_post_window($page, $size = 0, $filter = [], ?callable $matches = null, $chronological = false) {
+    $size = max(1, $size > 0 ? $size : (int)get_setting('posts_per_page', 10));
+    $filter['status'] = 1;
+    $full = qm_has_full_filters();
+    if ($full) {
+        // Third-party list filters can inspect or change the full article.
+        $rows = load_posts($filter);
+        if ($chronological) usort($rows, fn($a,$b)=>($b['created_at']??0)<=>($a['created_at']??0));
+    } else {
+        $rows = qm_public_index();
+        if (isset($filter['category_id'])) {
+            $rows = array_values(array_filter($rows,fn($r)=>($r['category_id']??0)==$filter['category_id']));
+        }
+        if (!$chronological) $rows = apply_filters('qm_posts_list', $rows, $filter);
+    }
+    if ($matches) $rows = array_values(array_filter($rows, $matches));
     $pg = paginate(count($rows), max(1,$page), $size);
     $items = [];
     foreach (array_slice($rows, $pg['offset'], $pg['perPage']) as $row) {
-        $post = load_post($row['id']);
+        $post = $full ? $row : load_post($row['id']);
         if ($post && ($post['status'] ?? 0) == 1) $items[] = $post;
     }
     return [$items, $pg, count($rows)];
+}
+
+// A separate plain-text cache keeps article bodies out of the homepage index.
+// Read one JSON line at a time so long articles do not accumulate in memory.
+function qm_search_ids(string $term): array {
+    if (!is_file(QM_SEARCH_INDEX)) {
+        qm_with_write_lock(static function () {
+            if (is_file(QM_SEARCH_INDEX)) return;
+            $temp = tempnam(DATA_DIR, '.qm-');
+            $out = $temp ? fopen($temp, 'wb') : false;
+            if (!$out) throw new RuntimeException('无法创建搜索缓存');
+            try {
+                $write = static function ($line) use ($out) {
+                    if (fwrite($out,$line)!==strlen($line)) throw new RuntimeException('搜索缓存写入失败');
+                };
+                $write("<?php exit; __halt_compiler();\n");
+                foreach (qm_public_index() as $row) {
+                    $id = (int)$row['id'];
+                    $post = include POSTS_DIR.'/'.$id.'.php';
+                    if (($post['status']??0)!=1) continue;
+                    $texts = [];
+                    foreach (['title','content','summary'] as $field) {
+                        $texts[] = mb_strtolower(strip_tags($post[$field]??''));
+                    }
+                    $write(json_encode([$id,$texts,array_map('mb_strtolower',$post['tags']??[])],
+                        JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE|JSON_THROW_ON_ERROR)."\n");
+                }
+                fclose($out);
+                if (!rename($temp,QM_SEARCH_INDEX)) throw new RuntimeException('无法保存搜索缓存');
+            } finally {
+                if (is_resource($out)) fclose($out);
+                if (file_exists($temp)) @unlink($temp);
+            }
+        });
+    }
+    $in = @fopen(QM_SEARCH_INDEX,'rb');
+    if (!$in) {
+        // A concurrent edit may have invalidated the cache between stat and open.
+        return array_fill_keys(array_column(search_posts($term),'id'),true);
+    }
+    $ids = [];
+    $term = mb_strtolower(trim($term));
+    try {
+        fgets($in);
+        while (($line = fgets($in)) !== false) {
+            $row=json_decode($line,true);
+            if (!is_array($row) || !is_int($row[0]??null) || !is_array($row[1]??null) || !is_array($row[2]??null)) {
+                return array_fill_keys(array_column(search_posts($term),'id'),true);
+            }
+            [$id,$text,$tags]=$row;
+            if (in_array($term,$tags,true) || str_contains(implode("\0",$text),$term)) $ids[$id]=true;
+        }
+    } finally { fclose($in); }
+    return $ids;
 }
 
 function qm_count_post_view($id) {

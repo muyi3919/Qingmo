@@ -68,9 +68,26 @@ final class FolioUpgrade {
         }
         return null;
     }
+    private function clearIndexes(): void {
+        foreach(['post-index-v1.php','post-search-v1.php'] as $name){
+            $file=$this->root.'/data/'.$name;
+            if(is_file($file)&&!@unlink($file))throw new RuntimeException('无法清除文章缓存，请检查 data 目录权限。');
+            if(function_exists('opcache_invalidate'))@opcache_invalidate($file,true);
+        }
+    }
+    private function version(string $root): ?string {
+        $php=file_get_contents($root.'/includes/functions.php');
+        return preg_match('~define\s*\(\s*[\'"]QM_VERSION[\'"]\s*,\s*[\'"]([0-9][0-9A-Za-z.+-]*)[\'"]\s*\)~',$php,$m)?$m[1]:null;
+    }
     public function plan($source){
         $src=realpath($source);
         if(!$src||$src===$this->root||!is_file($src.'/index.php')||!is_file($src.'/includes/functions.php'))throw new RuntimeException('更新源缺少轻墨核心文件或与目标相同。');
+        $current=$this->version($this->root);
+        $incoming=$this->version($src);
+        if(!$current || !$incoming)throw new RuntimeException('无法识别更新包版本，已停止更新。');
+        if(version_compare($incoming,$current,'<')){
+            throw new RuntimeException("禁止从 $current 降级到 {$incoming}，请检查更新源或使用还原点。");
+        }
         $plan=[];
         $iterator=new RecursiveIteratorIterator(new RecursiveDirectoryIterator($src,FilesystemIterator::SKIP_DOTS));
         foreach($iterator as $file){
@@ -91,6 +108,7 @@ final class FolioUpgrade {
         $last=$this->latest();
         if($last&&!$last['complete'])throw new RuntimeException('上次更新未完成，请先回滚。');
         $plan=$this->plan($source);
+        $this->clearIndexes();
         if(!$plan)return 0;
         $dir=$this->store.'/'.date('Ymd-His').'-'.sprintf('%06d',(int)((microtime(true)*1000000)%1000000));
         if(!mkdir($dir,0700,true))throw new RuntimeException('无法建立还原点，站点未修改。');
@@ -123,11 +141,15 @@ final class FolioUpgrade {
         $changes=[];
         foreach(array_reverse($point['files'],true) as $path=>$entry){
             $now=$this->digest($this->dest($path));
+            // 用户已删除整套扩展时保持删除状态；单文件丢失仍视为冲突。
+            if($now===null && preg_match('~^(plugins|themes)/([a-zA-Z0-9_-]+)/~',$path,$m)
+                && !is_dir($this->root.'/'.$m[1].'/'.$m[2]))continue;
             if($now===$entry['old'])continue;
             if($now!==$entry['new'])throw new RuntimeException('检测到更新后的手动修改，未覆盖：'.$path);
             if($entry['old']&&hash('sha256',$this->read($dir,hash('sha256',$path)))!==$entry['old'])throw new RuntimeException('还原点校验失败');
             $changes[$path]=$entry;
         }
+        $this->clearIndexes();
         // Check the running entry point first so a platform lock cannot leave a mixed build.
         if(isset($changes['admin/index.php']))$changes=['admin/index.php'=>$changes['admin/index.php']]+$changes;
         foreach($changes as $path=>$entry){

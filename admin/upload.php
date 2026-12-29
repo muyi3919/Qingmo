@@ -35,7 +35,7 @@ if (!isset($allowed[$ext])) {
 $info = @getimagesize($file['tmp_name']);
 if ($info === false || ($info['mime'] ?? '') !== $allowed[$ext]) {
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode(['ok' => false, 'error' => '文件不是有效图片'], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['ok' => false, 'error' => $info===false?'无法识别图片内容':'文件扩展名与实际图片格式不符，请按真实格式重新导出'], JSON_UNESCAPED_UNICODE);
     exit;
 }
 // 大小限制：php 默认 upload_max_filesize 之内，另设 8MB 上限

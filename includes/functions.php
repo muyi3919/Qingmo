@@ -285,7 +285,7 @@ function load_active_plugins() {
     }
 }
 
-// 前台浏览允许并行。后台和提交请求保留原有读改写事务。
+// 只读入口可并行。写请求保留读改写事务。
 // 锁文件不能随数据替换；进程退出时自动释放。
 if (!is_dir(DATA_DIR) && !@mkdir(DATA_DIR, 0755, true) && !is_dir(DATA_DIR)) {
     http_response_code(503);
@@ -326,7 +326,8 @@ function recount_comment_count($post_id) {
     if (!$post) return;
     $approved = array_filter(load_comments($post_id), function ($c) { return (int)($c['status'] ?? 0) === 1; });
     $post['comment_count'] = count($approved);
-    save_post($post_id, $post);
+    // 评论计数不影响排序、搜索或可见性。
+    save_data(POSTS_DIR.'/'.(int)$post_id.'.php',$post);
 }
 
 /**
@@ -410,15 +411,15 @@ function load_data($file, $default = []) {
     if (array_key_exists($key, $GLOBALS['_qm_data_cache'])) {
         return $GLOBALS['_qm_data_cache'][$key];
     }
-    // 仅在单次读取期间持共享锁，避免检查存在后被另一进程删除。
-    $shared = defined('QM_PUBLIC_READ') && QM_PUBLIC_READ
-        && isset($GLOBALS['_qm_storage_lock']) && ($GLOBALS['_qm_lock_mode'] ?? null) !== LOCK_EX;
-    if ($shared) qm_storage_lock(LOCK_SH);
-    try {
-        clearstatcache(true, $file);
-        $data = file_exists($file) ? (include $file) : $default;
-    } finally {
-        if ($shared) qm_storage_lock(LOCK_UN);
+    // save_data publishes complete files by atomic rename. Readers see the old
+    // or new file without waiting for an unrelated admin transaction.
+    $data=$default;
+    if (is_file($file)) {
+        $data=@include $file;
+        if ($data===false) {
+            clearstatcache(true, $file);
+            if (!is_file($file)) $data=$default;
+        }
     }
     $GLOBALS['_qm_data_cache'][$key] = $data;
     return $data;
@@ -528,8 +529,11 @@ function delete_post($id) {
 
     $file = POSTS_DIR . '/' . (int)$id . '.php';
     $key = realpath($file) ?: $file;
-    if (file_exists($file)) unlink($file);
+    if (file_exists($file) && !unlink($file)) throw new RuntimeException('文章删除失败');
     unset($GLOBALS['_qm_data_cache'][$key]);
+    foreach(array_merge([DATA_DIR.'/folio-history-'.(int)$id.'.php'],glob(DATA_DIR.'/folio-drafts-*-'.(int)$id.'.php')?:[]) as $related){
+        if(is_file($related)&&!unlink($related))throw new RuntimeException('清理文章历史失败');
+    }
     // 删除相关评论
     $comments = load_comments();
     $comments = array_filter($comments, function($c) use ($id) {
@@ -795,7 +799,7 @@ function load_posts_by_tag($tag_slug) {
  * 获取所有标签
  */
 function load_all_tags() {
-    $posts = load_posts();
+    $posts = qm_public_index();
     $tags = [];
     foreach ($posts as $p) {
         foreach ($p['tags'] ?? [] as $tag) {
@@ -1513,18 +1517,7 @@ function qm_render_posts_list_page($page, $pageNum, $perPage = 0, $window = null
  * 归档用：按发布时间新→旧取全部已发布文章（忽略置顶等 qm_posts_list 重排）
  */
 function qm_load_posts_chronological() {
-    $posts = [];
-    if (is_dir(POSTS_DIR)) {
-        foreach (glob(POSTS_DIR . '/*.php') as $file) {
-            $p = load_data($file);
-            if (!is_array($p) || ($p['status'] ?? 0) != 1) continue;
-            $posts[] = $p;
-        }
-    }
-    usort($posts, function ($a, $b) {
-        return ($b['created_at'] ?? 0) <=> ($a['created_at'] ?? 0);
-    });
-    return $posts;
+    return qm_public_index();
 }
 
 /**

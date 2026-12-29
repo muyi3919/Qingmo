@@ -11,9 +11,19 @@ foreach(load_comments() as $comment){
     $comments[]=array_intersect_key($comment,array_flip(['id','post_id','parent_id','author_name','author_url','content','created_at','status','author','name']));
 }
 $bundle=['schema'=>1,'posts'=>load_posts(),'categories'=>load_categories(),'comments'=>$comments,'folio'=>$f,'about'=>load_about()];
+$bundle['site_url']=site_base_url();
+$bundle['links']=load_links();
+$bundle['messages']=[];
+foreach(load_messages(1) as $message){
+    $bundle['messages'][]=array_intersect_key($message,array_flip(['id','parent_id','author_name','author_url','content','created_at','status','author','name']));
+}
 $zip->addFromString('content.json',json_encode($bundle,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR));
 foreach($media as $path)if(!$zip->addFile(ROOT_DIR.'/'.$path,$path))throw new Exception('图片读取失败');
 if(!$zip->close())throw new Exception('打包失败');
 header('Content-Type: application/zip');
 header('Content-Disposition: attachment; filename="qingmo-content.zip"');
+clearstatcache(true,$tmp);
+header('Content-Length: '.filesize($tmp));
+session_write_close();
+qm_storage_lock(LOCK_UN);
 readfile($tmp);

@@ -32,7 +32,7 @@ if(!in_array($mode,$deskModes,true)||!$deskSettings[$type])continue;?>
 <section class="desk-picks"><h2><?=$mode==='摄影'?'最近相册':'项目一览'?></h2>
 <?php foreach(array_slice(array_reverse($deskSettings[$type],true),0,3,true) as $pk=>$record):?>
 <a href="index.php?page=folio&tab=<?=$type?>&edit=<?=(int)$pk?>">
-<?php if(isset($deskMedia[$record['images'][0]??''])):?><img alt="" src="../<?=e(f_thumb($deskMedia[$record['images'][0]]))?>"><?php endif?>
+<?php if(isset($deskMedia[$record['images'][0]??''])):?><img alt="" src="thumbnail.php?path=<?=rawurlencode($deskMedia[$record['images'][0]])?>"><?php endif?>
 <?=e($record['title'])?><?=$record['public']?'':'（未公开）'?></a>
 <?php endforeach?></section><?php endforeach?>
 <section class="recent"><header><h2>最近编辑</h2><a href="index.php?page=posts">全部文章 →</a></header>

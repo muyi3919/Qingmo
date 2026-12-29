@@ -10,11 +10,27 @@ function f_snapshot($p){
         'tags'=>implode(', ',$p['tags']??[]),'format'=>$md?'md':'html','text'=>$md?$p['md_source']:$p['content'],'time'=>time()];
 }
 if($id&&!isset($dbPost)){http_response_code(404);exit('文章不存在');}
-$draftPath=DATA_DIR.'/folio-drafts-'.(int)$_SESSION['admin_id'].'-'.$id.'.php';
+require_once __DIR__.'/draft-key.php';
+$draftPrefix=DATA_DIR.'/folio-drafts-'.(int)$_SESSION['admin_id'].'-';
+$key=$_POST['work_id']??$_GET['work_id']??null;
+if(!$id && $key===null && isset($_POST['save_work'])){
+    http_response_code(409);exit('请先复制正文，再刷新编辑器。');
+}
+try{
+    $draftKey=qm_draft_key($id,$key);
+}catch(InvalidArgumentException $error){
+    http_response_code(400);exit('草稿编号无效');
+}
+$draftPath=$draftPrefix.$draftKey.'.php';
 $historyPath=DATA_DIR.'/folio-history-'.$id.'.php';
 $draft=load_data($draftPath,[]);
 $history=load_data($historyPath,[]);
-$baseVersion=f_base($post);
+if(!$id && $draft && isset($_GET['work_id'])){
+    $post=array_replace($post,$draft);
+    $post['tags']=array_filter(array_map('trim',explode(',',(string)$draft['tags'])));
+    $post[$draft['format']==='md'?'md_source':'content']=$draft['text'];
+}
+$baseVersion=$id?f_base($post):f_base([]);
 if($_SERVER['REQUEST_METHOD']==='POST' && verify_csrf($_POST['csrf_token']??'')){
     if(($_POST['base_version']??'')!==$baseVersion || ($_POST['draft_version']??'')!==($draft['version']??'')){
         http_response_code(409);exit('另一窗口已更新文章或草稿。请返回保留编辑内容，并在新窗口核对版本。');

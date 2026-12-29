@@ -4,6 +4,12 @@ function folioDrafts(form,choices,sync,restore){
     const fields=['title','slug','summary','category_id','tags']
     const prefix='qingmo.work.'+form.dataset.draftKey+'.'
     const slot=prefix+Date.now()+'-'+Math.random().toString(36).slice(2)
+    const workId=form.elements.work_id.value
+    if(workId.startsWith('new') && !new URL(location.href).searchParams.has('work_id')){
+        const url=new URL(location.href)
+        url.searchParams.set('work_id',workId)
+        history.replaceState(history.state,'',url)
+    }
     const hidden=document.createElement('input')
     hidden.type='hidden';hidden.name='local_slot';hidden.value=slot.slice(prefix.length);form.append(hidden)
     let dirty=false,busy=false,timer,generation=0,stored=false,recovered=null

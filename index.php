@@ -1,5 +1,10 @@
 <?php
 define('QM_PUBLIC_READ', in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET','HEAD'], true));
+foreach(['page','q','slug','act','route','date'] as $field){
+    if(isset($_GET[$field])&&!is_string($_GET[$field])){
+        http_response_code(400);exit('请求参数格式错误');
+    }
+}
 require_once 'includes/functions.php';
 qm_session_start();
 if (QM_PUBLIC_READ && session_status() === PHP_SESSION_ACTIVE) {
@@ -623,11 +628,8 @@ switch ($page) {
         
         $perPage = (int)get_setting('posts_per_page', 10);
         $p = (int)($_GET['page_num'] ?? 1);
-        $posts = load_posts(['status' => 1, 'category_id' => $id]);
-        $total = count($posts);
-        $pg = paginate($total, $p, $perPage);
-        $posts = array_slice($posts, $pg['offset'], $pg['perPage']);
-        
+        [$posts,$pg,$total] = qm_post_window($p,$perPage,['category_id'=>$id]);
+
         $pageTitle = '分类：' . $cat['name'];
         include 'includes/header.php';
         
@@ -667,11 +669,11 @@ switch ($page) {
         
         $perPage = (int)get_setting('posts_per_page', 10);
         $p = (int)($_GET['page_num'] ?? 1);
-        $posts = load_posts_by_tag($slug);
-        $total = count($posts);
-        $pg = paginate($total, $p, $perPage);
-        $posts = array_slice($posts, $pg['offset'], $pg['perPage']);
-        
+        [$posts,$pg,$total] = qm_post_window($p,$perPage,[],static function ($row) use ($slug) {
+            foreach ($row['tags']??[] as $tagName) if (slugify($tagName)===$slug) return true;
+            return false;
+        });
+
         $pageTitle = '标签：' . $tag['name'];
         include 'includes/header.php';
         
@@ -752,16 +754,11 @@ switch ($page) {
         }
         $dEnd = $dStart + 86400;
 
-        $datePosts = array_values(array_filter(load_posts(['status' => 1]), function ($pp) use ($dStart, $dEnd) {
-            $ts = (int)($pp['created_at'] ?? 0);
+        $p=(int)($_GET['page_num']??1);
+        [$datePosts,$pg,$total] = qm_post_window($p,0,[],static function ($row) use ($dStart,$dEnd) {
+            $ts=(int)($row['created_at']??0);
             return $ts >= $dStart && $ts < $dEnd;
-        }));
-        $total = count($datePosts);
-
-        $perPage = (int)get_setting('posts_per_page', 10);
-        $p = (int)($_GET['page_num'] ?? 1);
-        $pg = paginate($total, $p, $perPage);
-        $datePosts = array_slice($datePosts, $pg['offset'], $pg['perPage']);
+        });
 
         $pageTitle = '归档：' . $rawDate;
         include 'includes/header.php';
@@ -812,8 +809,16 @@ switch ($page) {
         if (empty($keyword)) {
             echo '<p>请输入搜索关键词。</p>';
         } else {
-            $results = search_posts($keyword);
-            $total = count($results);
+            $p=max(1,(int)($_GET['page_num']??1));
+            if (qm_has_full_filters()) {
+                $results=search_posts($keyword);
+                $total=count($results);
+                $pg=paginate($total,$p,max(1,(int)get_setting('posts_per_page',10)));
+                $results=array_slice($results,$pg['offset'],$pg['perPage']);
+            } else {
+                $matchIds=qm_search_ids($keyword);
+                [$results,$pg,$total]=qm_post_window($p,0,[],fn($r)=>isset($matchIds[$r['id']]));
+            }
 
             if ($total == 0) {
                 echo '<p>没有找到相关文章。</p>';
@@ -837,6 +842,7 @@ switch ($page) {
                         </div>
                     </div>
                 <?php endforeach;
+                echo pagination_html($pg,'index.php?page=search&q='.rawurlencode($keyword));
                 echo '</div>';
             }
         }
