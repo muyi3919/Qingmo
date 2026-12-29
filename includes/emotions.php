@@ -138,7 +138,7 @@ function qm_emotion_picker_html() {
                 $code = (string)($em['code'] ?? '');
                 if ($src === '' || $code === '') continue;
                 $html .= '<button type="button" class="em" data-kind="sticker" data-code="' . e($code) . '" style="' . $btnStyle . '"' . $ttl . '>'
-                    . '<img src="' . e($src) . '" alt=":' . e($code) . ':" style="width:26px;height:26px;object-fit:contain;vertical-align:middle;pointer-events:none;display:block;">'
+                    . '<img loading="lazy" data-src="' . e($src) . '" alt=":' . e($code) . ':" style="width:26px;height:26px;object-fit:contain;vertical-align:middle;pointer-events:none;display:block;">'
                     . '</button>';
             } else {
                 $text = (string)($em['text'] ?? '');
@@ -152,7 +152,31 @@ function qm_emotion_picker_html() {
         $html .= '</div>';
     }
     $html .= '</div>';
-    return $html;
+    return $html . <<<'JS'
+<script>
+function qmLoadStickers(root) {
+    function show(img) {
+        img.src = img.dataset.src;
+        img.removeAttribute('data-src');
+    }
+    root.querySelectorAll('img[data-src]').forEach(function (img) {
+        var page = img.closest('.emotion-page');
+        if (!page || page.style.display === 'none') return;
+        if (!window.IntersectionObserver) return show(img);
+        if (!page.stickers) {
+            page.stickers = new IntersectionObserver(function (entries, observer) {
+                entries.forEach(function (entry) {
+                    if (!entry.isIntersecting) return;
+                    observer.unobserve(entry.target);
+                    show(entry.target);
+                });
+            }, {root: page, rootMargin: '32px 0px'});
+        }
+        page.stickers.observe(img);
+    });
+}
+</script>
+JS;
 }
 
 /**

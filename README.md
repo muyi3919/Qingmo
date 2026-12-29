@@ -2,10 +2,28 @@
 
 > 一个轻量纯粹的纯文件博客系统。无数据库、无框架，解压即用。
 
-[![Version](https://img.shields.io/badge/version-2.9.4-blue)](https://github.com/muyi3919/Qingmo)
+[![Version](https://img.shields.io/badge/version-3.0.0--alpha.3-teal)](https://github.com/muyi3919/Qingmo/tree/v3-Beta)
 [![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/muyi3919/Qingmo/blob/main/LICENSE)
 
 ---
+
+## v3-Beta · 成册计划
+
+本分支的程序版本为 **3.0.0-alpha.3**。建议先在独立目录试用。需要 v2.9.4 请使用 [主线版本](https://github.com/muyi3919/Qingmo/tree/713e14a4847a21a00f9af088148006a62ef939e0)。
+
+[下载测试分支](https://github.com/muyi3919/Qingmo/archive/refs/heads/v3-Beta.zip) · [安装、升级与回滚](FOLIO.md) · [主题开发](THEMES.md)
+
+新站默认采用复古经典主题。首页工坊可组合博客、摄影和作品集预设，实时预览文章、相册、说说和专题。后台支持专注写作、离线草稿恢复、自定义导航和扩展回收站。
+
+### 前台性能更新
+
+| 修复 | 变化 | 本地验证 |
+| --- | --- | --- |
+| [#1 表情图片](https://github.com/muyi3919/Qingmo/issues/1) | 选择图片分组后，根据滚动位置加载表情 | 文章和留言板首次打开时，选择器均未请求 B 站图片 |
+| [#2 文章读取](https://github.com/muyi3919/Qingmo/issues/2) | 首页通过索引分页，侧栏只查询最近评论涉及的文章 | 300 篇测试文章、无评论、索引已生成时，首页读取 10 篇，详情页读取 1 篇 |
+| [#3 并发访问](https://github.com/muyi3919/Qingmo/issues/3) | 前台浏览按文件短时加共享锁，计数和统计单独加写锁 | 12 个进程同时访问同一篇文章，阅读数增加 12 |
+
+运行 `php tests/regression.php` 可使用隔离的临时目录验证索引、并发和表情面板。锁的适用范围见 [存储说明](SECURITY-CHANGES.md)。
 
 ## 更新日志 v2.9.4
 

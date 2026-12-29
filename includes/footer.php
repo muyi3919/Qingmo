@@ -21,8 +21,11 @@
             $comments = array_filter($comments, function($c) { return ($c['status'] ?? 0) == 1; });
             usort($comments, function($a, $b) { return ($b['created_at'] ?? 0) <=> ($a['created_at'] ?? 0); });
             $comments = array_slice($comments, 0, 5);
-            $allPosts = load_posts();
-            $postTitles = array_column($allPosts, 'title', 'id');
+            $postTitles = [];
+            foreach (array_unique(array_column($comments, 'post_id')) as $pid) {
+                $target = load_post($pid);
+                if (($target['status'] ?? 0) == 1) $postTitles[$pid] = $target['title'];
+            }
             foreach ($comments as $c):
             ?>
                 <li><?php echo e($c['author_name']); ?> 在 <a href="index.php?page=post&id=<?php echo $c['post_id']; ?>"><?php echo e($postTitles[$c['post_id']] ?? '未知'); ?></a> 中说：<?php echo e(make_summary($c['content'], 30)); ?></li>

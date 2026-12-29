@@ -8,7 +8,19 @@ if (isset($argv[1])) {
     define('POSTS_DIR', DATA_DIR . '/posts');
     define('THEMES_DIR', ROOT_DIR . '/themes');
     define('PLUGINS_DIR', ROOT_DIR . '/plugins');
+    if ($argv[1] === 'reader') define('QM_PUBLIC_READ', true);
     require dirname(__DIR__) . '/includes/functions.php';
+    if ($argv[1] === 'reader') {
+        qm_count_post_view(1);
+        if (($GLOBALS['_qm_lock_mode'] ?? null) !== LOCK_UN) exit(2);
+        exit;
+    }
+    if ($argv[1] === 'editor') {
+        $post = load_post(1);
+        $post['content'] = 'Concurrent revision';
+        save_post(1, $post);
+        exit;
+    }
     if ($argv[1] === 'worker') {
         $id = next_post_id();
         save_post($id, ['title' => 'Concurrent', 'status' => 1]);
@@ -27,6 +39,25 @@ if (isset($argv[1])) {
     check(count(load_posts()) === 12, 'concurrent post IDs remain unique');
     check(count(load_comments()) === 12, 'concurrent comments are retained');
     check(count(array_unique(array_column(load_comments(), 'id'))) === 12, 'comment IDs remain unique');
+    check(load_post(1)['view_count'] === 12, 'parallel readers retain every view');
+    check(load_post(1)['content'] === 'Concurrent revision', 'concurrent edit survives view updates');
+    [$slice, $pg, $total] = qm_post_window(2, 5);
+    check(count($slice) === 5 && $total === 12 && $pg['offset'] === 5, 'index paginates published posts');
+    qm_count_post_view(1);
+    check(is_file(QM_POST_INDEX), 'view updates preserve index');
+    save_post(99, ['title'=>'Index fixture','content'=>'Private body','status'=>1,'created_at'=>time()]);
+    check(qm_post_window(1, 5)[0][0]['id'] === 99 && !str_contains(file_get_contents(QM_POST_INDEX),'Private body'), 'new post indexed without body');
+    save_post(99, ['title'=>'Unpublished','status'=>0]);
+    check(count(qm_public_index()) === 12, 'unpublished post leaves index');
+    save_post(99, ['title'=>'Published','status'=>1]);
+    qm_public_index();
+    delete_post(99);
+    check(count(qm_public_index()) === 12, 'deleted post leaves index');
+    file_put_contents(QM_POST_INDEX, '<?php return [');
+    $GLOBALS['_qm_data_cache'] = [];
+    check(count(qm_public_index()) === 12, 'broken index rebuilt from post files');
+    $picker = qm_emotion_picker_html();
+    check(str_contains($picker,'data-src=') && !preg_match('/<img[^>]*\ssrc=/', $picker), 'closed picker has no image requests');
     save_data(DATA_DIR.'/counter.php',1);
     check(next_post_id()===13, 'stale counter skips existing IDs');
     require dirname(__DIR__).'/includes/folio.php';
@@ -110,12 +141,19 @@ $root = sys_get_temp_dir() . '/qingmo-test-' . bin2hex(random_bytes(8));
 mkdir($root, 0700, true);
 $processes = [];
 try {
-    for ($i = 0; $i < 12; $i++) {
-        $processes[] = proc_open([PHP_BINARY, __FILE__, 'worker', $root], [0 => ['pipe', 'r'], 1 => STDOUT, 2 => STDERR], $pipes);
-        fclose($pipes[0]);
-    }
-    foreach ($processes as $p) {
-        if (proc_close($p) !== 0) throw new RuntimeException('Worker failed');
+    foreach (['worker', 'reader'] as $mode) {
+        $processes = [];
+        for ($i = 0; $i < 12; $i++) {
+            $processes[] = proc_open([PHP_BINARY, __FILE__, $mode, $root], [0 => ['pipe', 'r'], 1 => STDOUT, 2 => STDERR], $pipes);
+            fclose($pipes[0]);
+            if ($mode === 'reader' && $i === 5) {
+                $processes[] = proc_open([PHP_BINARY, __FILE__, 'editor', $root], [0 => ['pipe', 'r'], 1 => STDOUT, 2 => STDERR], $pipes);
+                fclose($pipes[0]);
+            }
+        }
+        foreach ($processes as $p) {
+            if (proc_close($p) !== 0) throw new RuntimeException('Worker failed');
+        }
     }
     $p = proc_open([PHP_BINARY, __FILE__, 'verify', $root], [0 => ['pipe', 'r'], 1 => STDOUT, 2 => STDERR], $pipes);
     fclose($pipes[0]);

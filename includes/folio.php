@@ -125,7 +125,7 @@ function f_home($settings,$articles){
         if($key!=='posts'&&$key!=='profile'&&!f_public($settings,$key))continue;
         $items=match($key){
             'profile'=>[['title'=>$settings['name']?:get_setting('site_title'),'body'=>$settings['bio']?:get_setting('site_description')]],
-            'posts'=>load_posts(['status'=>1]),
+            'posts'=>qm_post_window(1, max(5,(int)get_setting('posts_per_page',10)))[0],
             default=>f_public($settings,$key)
         };
         $ctx=['key'=>$key,'items'=>$items,'modes'=>$modes,'mixed'=>$mixed];

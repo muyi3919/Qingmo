@@ -43,6 +43,10 @@ function qm_stats_track() {
     $page = (string)($_GET['page'] ?? 'home');
     if (!in_array($page, ['home', 'archive', 'post', 'category', 'tag', 'date', 'links', 'about', 'guestbook', 'search'], true)) return;
 
+    qm_with_write_lock(fn() => qm_stats_record($ua, $page));
+}
+
+function qm_stats_record($ua, $page) {
     $data = qm_stats_data();
     if ($data['salt'] === '') {
         $data['salt'] = bin2hex(random_bytes(8));
