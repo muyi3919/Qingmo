@@ -46,3 +46,9 @@ body.writing{background:#faf9f4;overflow:auto}
 @media(max-width:960px){.builder{display:flex;flex-direction:column}.live{position:relative;top:auto;width:100%}.viewport{height:65vh}.builder .mini{aspect-ratio:2}.builder .advanced p{margin:4px}.live header{flex-wrap:wrap}}
 @media(max-width:760px){.admin-side:not(.expanded) #openJump{display:none}.writing .admin-content{width:100%}.writing .draft-strip #workStatus{flex-basis:auto;font-size:11px}.studio .nav-entry input:not([type=checkbox]){flex-basis:35%}.studio .nav-entry button:not(.save){font-size:12px}.subentries{margin-left:5px}}
 
+.ext-action{display:inline;margin-left:8px}
+.ext-action button{padding:3px 0;background:none;border:none;color:#a33636;font:inherit;cursor:pointer;white-space:nowrap}
+.ext-action button[value=restore]{color:var(--accent)}
+.ext-action button:hover{text-decoration:underline}
+.ext-bin>div{padding:10px 0;border-bottom:1px solid var(--line)}
+.ext-bin time{margin:0 12px;color:var(--muted)}

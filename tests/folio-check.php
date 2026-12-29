@@ -46,3 +46,25 @@ f_trash($mid,folio());
 check(!file_exists(ROOT_DIR.'/'.$photo),'unused image moved to bin');
 f_untrash($mid);
 check(file_get_contents(ROOT_DIR.'/'.$photo)==='test-image','original file restored at same address');
+require_once dirname(__DIR__).'/admin/_extensions.php';
+mkdir(THEMES_DIR.'/temp-check',0700,true);
+mkdir(PLUGINS_DIR.'/temp-check',0700,true);
+file_put_contents(PLUGINS_DIR.'/temp-check/plugin.json','{}');
+save_config(['theme'=>'temp-check','active_plugins'=>['temp-check']]);
+foreach([['themes','default'],['themes','temp-check'],['plugins','temp-check']] as [$kind,$slug]){
+    $protected=false;
+    try{qm_extension_guard($kind,$slug);}catch(RuntimeException $e){$protected=true;}
+    check($protected,'protected extension '.$kind.'/'.$slug);
+}
+save_config([]);
+foreach(['themes'=>THEMES_DIR,'plugins'=>PLUGINS_DIR] as $kind=>$base){
+    qm_extension_change($kind,'remove','temp-check');
+    $entry=basename(glob(qm_extension_dir($kind,true).'/*')[0]);
+    check(!file_exists($base.'/temp-check'),'removed '.$kind);
+    qm_extension_change($kind,'restore',$entry);
+    check(is_dir($base.'/temp-check'),'restored '.$kind);
+    qm_extension_change($kind,'remove','temp-check');
+    $entry=basename(glob(qm_extension_dir($kind,true).'/*')[0]);
+    qm_extension_change($kind,'purge',$entry);
+    check(!file_exists(qm_extension_dir($kind,true).'/'.$entry),'purged '.$kind);
+}
