@@ -23,6 +23,7 @@ if (isset($_GET['activate'])) {
 
 $current = get_active_theme();
 $themes = list_themes();
+usort($themes,static fn($a,$b)=>($b['slug']==='default')<=>($a['slug']==='default'));
 $token = csrf_token();
 
 include __DIR__ . '/_header.php';

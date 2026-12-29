@@ -1,3 +1,8 @@
+<?php
+require_once __DIR__.'/folio.php';
+qm_boot_theme();
+$qmCtx=['page'=>$page??'home','title'=>$pageTitle??'','preview'=>isset($GLOBALS['qm_preview_theme'])];
+?>
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -46,23 +51,19 @@
         'url'   => $qmCurUrl,
     ]);
     ?>
+<link rel="stylesheet" href="assets/<?=$qmActiveTheme==='default'?'folio-classic':'folio'?>.css" >
+
+<script defer src="assets/menus.js"></script>
 </head>
 <body class="theme-<?php echo e($qmActiveTheme); ?>">
-<div class="container">
+<?php do_action('qm_body_start',$qmCtx);ob_start();?>
     <div class="header">
         <h1 class="site-title"><a href="index.php"><?php echo e(get_setting('site_title')); ?></a></h1>
         <p class="desc"><?php echo e(get_setting('site_description')); ?></p>
-        <nav class="nav">
-            <a href="index.php">首页</a><span class="nav-sep">|</span>
-            <a href="index.php?page=archive">文章归档</a><span class="nav-sep">|</span>
-            <a href="index.php?page=guestbook">留言板</a><span class="nav-sep">|</span>
-            <a href="index.php?page=links">友链</a><span class="nav-sep">|</span>
-            <a href="index.php?page=about">关于</a>
-            <?php if (is_logged_in()): ?>
-            <span class="nav-sep">|</span><a href="admin/">管理后台</a>
-            <?php endif; ?>
+        <nav class="nav qm-cats" aria-label="主导航">
+            <?php f_nav(); ?>
             <?php if ($qmThemeSupportsDark): ?>
-            <button type="button" id="themeToggle" class="theme-toggle" title="切换深色/浅色" aria-label="切换深色/浅色">🌓</button>
+            <button type="button" id="themeToggle" aria-label="切换日间和夜间模式" class="theme-toggle" title="切换深色/浅色">🌓</button>
             <?php endif; ?>
         </nav>
         <form class="search-box" action="index.php" method="get" role="search">
@@ -71,4 +72,4 @@
             <button type="submit" class="search-btn">搜索</button>
         </form>
     </div>
-    <div class="main">
+    <?php $qmHeader=qm_view('header',ob_get_clean(),$qmCtx);ob_start();do_action('qm_before_main',$qmCtx); ?>

@@ -6,7 +6,7 @@
 
 if (!defined('QM_BOOT')) {
     define('QM_BOOT', true);
-    define('QM_VERSION', '2.9.4');                // 系统版本号（在线更新比对用）
+    define('QM_VERSION', '3.0.0-alpha.3');                // 系统版本号（在线更新比对用）
     define('ROOT_DIR', dirname(__DIR__));          // 站点根目录
     define('INCLUDES_DIR', __DIR__);               // includes/
     define('DATA_DIR', ROOT_DIR . '/data');
@@ -118,7 +118,7 @@ function apply_filters($hook, $value, ...$args) {
  * 获取当前启用主题名（白名单安全校验，非法则回退 default）
  */
 function get_active_theme() {
-    $theme = get_setting('theme', 'default');
+    $theme = $GLOBALS['qm_preview_theme'] ?? get_setting('theme', 'default');
     return preg_match('/^[a-zA-Z0-9_\-]{1,64}$/', $theme) ? $theme : 'default';
 }
 
@@ -322,7 +322,7 @@ function site_base_url() {
     $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
     $dir = '';
     if ($script !== '') {
-        $dir = substr($script, -1) === '/' ? rtrim($script, '/') : dirname($script);
+        $dir = substr($script, -1) === '/' ? rtrim($script, '/') : str_replace('\\', '/', dirname($script));
         foreach (['/admin', '/plugins'] as $seg) {
             $pos = strpos($dir . '/', $seg . '/');
             if ($pos !== false) $dir = substr($dir, 0, $pos);
@@ -426,7 +426,9 @@ function save_data($file, $data) {
  */
 function next_post_id() {
     $file = DATA_DIR . '/counter.php';
-    $id = load_data($file, 0) + 1;
+    $id = (int)load_data($file, 0) + 1;
+    // 导入或手动填充文章后，旧计数器可能落后。
+    while (file_exists(POSTS_DIR . '/' . $id . '.php')) ++$id;
     save_data($file, $id);
     return $id;
 }
@@ -1457,7 +1459,7 @@ function qm_render_post_item_html($post) {
         $h .= '</div>' . "\n";
     }
     $h .= '</div>' . "\n";
-    return $h;
+    return function_exists('qm_view')?qm_view('post-card',$h,['post'=>$post]):$h;
 }
 
 /**

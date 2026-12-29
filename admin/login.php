@@ -234,6 +234,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         .gap-1 { gap: 0.4rem; }
     </style>
+<style>
+body{background:#f3f5f1;color:#253b31}
+.login-card{border-radius:18px;box-shadow:0 12px 42px #2446320c;border:1px solid #dce4dd}
+.login-card .btn-submit{background:#266552;border-radius:9px;color:white;box-shadow:none}
+.login-card .btn-submit:hover{background:#184f40}
+.login-card input:focus{border-color:#266552;box-shadow:0 0 0 3px #26655213}
+.login-card .login-footer a{color:#266552}
+</style>
 </head>
 <body>
 <div class="login-card">

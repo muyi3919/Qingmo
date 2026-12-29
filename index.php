@@ -9,6 +9,8 @@ if (!file_exists(DATA_DIR . '/config.php') && basename($_SERVER['PHP_SELF']) !==
 }
 
 $page = $_GET['page'] ?? 'home';
+require_once __DIR__.'/includes/folio.php';
+qm_boot_theme();
 
 // ===== 免刷新 AJAX 接口（新评论 / 新文章，返回 JSON）=====
 if ($page === 'ajax') {
@@ -46,6 +48,7 @@ if ($page === 'ajax') {
     exit;
 }
 
+if (isset(F_TYPES[$page])) { f_route($page); exit; }
 switch ($page) {
     case 'home':
     case 'archive':
@@ -60,18 +63,23 @@ switch ($page) {
         $pageTitle = $page === 'archive' ? '文章归档' : '首页';
         include 'includes/header.php';
         
+        ob_start();
         echo '<div class="post-list" id="qmPostList" data-page="' . e($page) . '" data-num="' . $p . '">';
         echo '<div id="qmPostListInner">';
         if ($page === 'archive') {
             // 归档：按日期分组（x月x日 + 年份），纯时间新→旧，忽略置顶
             echo '<h2>文章归档</h2>';
-            echo qm_render_archive_groups_html()['html'];
+            echo qm_view('archive',qm_render_archive_groups_html()['html'],['items'=>qm_load_posts_chronological()]);
         } else {
-            echo qm_render_posts_list_page($page, $p, $perPage)['html'];
+            echo qm_view('post-list',qm_render_posts_list_page($page, $p, $perPage)['html'],['items'=>$posts,'pagination'=>$pg]);
         }
         echo '</div>';
         echo '</div>';
         
+        $articles=ob_get_clean();
+        $homeSettings=folio();
+        if($page==='home' && $p===1 && $homeSettings['layout']) f_home($homeSettings,$articles);
+        else echo $articles;
         include 'includes/footer.php';
         break;
 
@@ -185,6 +193,7 @@ switch ($page) {
         include 'includes/header.php';
         ?>
         <div class="post-content">
+            <?php f_chapter_nav($id);do_action("qm_before_article",$post);ob_start(); ?>
             <h1><?php echo e($post['title']); ?></h1>
             <div class="post-meta">
                 作者：<?php echo e(qm_author_display_name($post)); ?> | 
@@ -204,7 +213,9 @@ switch ($page) {
                 <?php endforeach; ?>
             </div>
             <?php endif; ?>
-            <?php echo render_post_footer($post); ?>
+            <?php echo qm_view('article',ob_get_clean(),['post'=>$post,'tags'=>$tags]);
+            do_action('qm_after_article',$post);
+            echo render_post_footer($post); ?>
         </div>
         
         <div class="comment-list">

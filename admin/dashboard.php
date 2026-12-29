@@ -1,65 +1,48 @@
 <?php
-require_once __DIR__ . '/_guard.php';
-$adminPageTitle = '仪表盘';
-
-// 统计
-$posts = load_posts();
-$published = array_filter($posts, function ($p) { return ($p['status'] ?? 0) == 1; });
-$comments = load_comments();
-$pending = array_filter($comments, function ($c) { return ($c['status'] ?? 0) == 0; });
-
-// 按时间排序后取最新
-usort($posts, function ($a, $b) {
-    return ($b['created_at'] ?? 0) <=> ($a['created_at'] ?? 0);
-});
-usort($comments, function ($a, $b) {
-    return ($b['created_at'] ?? 0) <=> ($a['created_at'] ?? 0);
-});
-$latestPosts = array_slice($posts, 0, 5);
-$latestComments = array_slice($comments, 0, 5);
-
-// 获取文章标题映射
-$postTitles = [];
-foreach ($posts as $p) {
-    $postTitles[$p['id']] = $p['title'];
-}
-
-include __DIR__ . '/_header.php';
+require_once __DIR__.'/_guard.php';
+require_once ROOT_DIR.'/includes/folio.php';
+$adminPageTitle='工作台';
+$recent=load_posts();
+usort($recent,fn($a,$b)=>($b['updated_at']??0)<=>($a['updated_at']??0));
+$draftCount=count(array_filter($recent,fn($a)=>empty($a['status'])));
+$waiting=count(array_filter(load_comments(),fn($c)=>empty($c['status'])));
+include __DIR__.'/_header.php';
 ?>
-
-<table class="admin-table" style="width: 60%; margin-bottom: 20px;">
-    <tr><th colspan="2">站点统计</th></tr>
-    <tr><td>文章总数</td><td><?php echo count($posts); ?></td></tr>
-    <tr><td>已发布</td><td><?php echo count($published); ?></td></tr>
-    <tr><td>评论总数</td><td><?php echo count($comments); ?></td></tr>
-    <tr><td>待审核评论</td><td><?php echo count($pending) ? '<strong style="color:red">' . count($pending) . '</strong>' : 0; ?></td></tr>
-</table>
-
-<h3>最新文章</h3>
-<table class="admin-table">
-    <tr><th>标题</th><th>状态</th><th>发布时间</th><th>操作</th></tr>
-    <?php foreach ($latestPosts as $p): ?>
-    <tr>
-        <td><a href="../index.php?page=post&id=<?php echo $p['id']; ?>" target="_blank"><?php echo e($p['title']); ?></a></td>
-        <td><?php echo ($p['status'] ?? 0) ? '已发布' : '草稿'; ?></td>
-        <td><?php echo format_date($p['created_at']); ?></td>
-        <td><a href="index.php?page=post-edit&id=<?php echo $p['id']; ?>">编辑</a></td>
-    </tr>
-    <?php endforeach; ?>
-</table>
-
-<h3>最新评论</h3>
-<table class="admin-table">
-    <tr><th>评论者</th><th>内容</th><th>文章</th><th>状态</th><th>时间</th></tr>
-    <?php foreach ($latestComments as $c): ?>
-    <tr>
-        <td><?php echo e($c['author_name']); ?></td>
-        <td><?php echo e(make_summary($c['content'], 40)); ?></td>
-        <td><a href="../index.php?page=post&id=<?php echo $c['post_id']; ?>" target="_blank"><?php echo e($postTitles[$c['post_id']] ?? '未知'); ?></a></td>
-        <td><?php echo $c['status'] ? '已审核' : '<span style="color:red">待审核</span>'; ?></td>
-        <td><?php echo format_date($c['created_at']); ?></td>
-    </tr>
-    <?php endforeach; ?>
-</table>
-
-<?php include __DIR__ . '/_footer.php'; ?>
+<div class="desk">
+<div class="welcome"><div><h1>工作台</h1>
+<p><?=count($recent)-$draftCount?> 篇已发布　·　<?=$draftCount?> 篇草稿<?php if($waiting):?>　·　<a href="index.php?page=comments"><?=$waiting?> 条评论待审核</a><?php endif?></p></div>
+<a class="mobile-write" href="index.php?page=post-edit">＋ 写文章</a></div>
+<?php
+$deskSettings=folio();
+$deskModes=f_selection($deskSettings);
+$deskMedia=in_array('摄影',$deskModes)?f_media():[];
+?>
+<div class="desk-modules">
+<?php foreach($deskModes as $mode):?>
+<?php if($mode==='博客'):?>
+<a href="index.php?page=posts"><strong>整理文章 ↗</strong><span><?=$draftCount?> 篇草稿 · <?=count($deskSettings['books'])?> 本专题</span></a>
+<?php elseif($mode==='摄影'):?>
+<a href="index.php?page=folio&tab=albums"><strong>整理相册 ↗</strong><span><?=count($deskMedia)?> 张图片 · <?=count($deskSettings['albums'])?> 本相册</span></a>
+<?php else:?>
+<a href="index.php?page=folio&tab=projects"><strong>管理项目 ↗</strong><span><?=count($deskSettings['projects'])?> 个项目 · <?=count($deskSettings['pages'])?> 个独立页面</span></a>
+<?php endif;endforeach?>
+</div>
+<?php foreach(['摄影'=>'albums','作品集'=>'projects'] as $mode=>$type):
+if(!in_array($mode,$deskModes,true)||!$deskSettings[$type])continue;?>
+<section class="desk-picks"><h2><?=$mode==='摄影'?'最近相册':'项目一览'?></h2>
+<?php foreach(array_slice(array_reverse($deskSettings[$type],true),0,3,true) as $pk=>$record):?>
+<a href="index.php?page=folio&tab=<?=$type?>&edit=<?=(int)$pk?>">
+<?php if(isset($deskMedia[$record['images'][0]??''])):?><img alt="" src="../<?=e(f_thumb($deskMedia[$record['images'][0]]))?>"><?php endif?>
+<?=e($record['title'])?><?=$record['public']?'':'（未公开）'?></a>
+<?php endforeach?></section><?php endforeach?>
+<section class="recent"><header><h2>最近编辑</h2><a href="index.php?page=posts">全部文章 →</a></header>
+<?php foreach(array_slice($recent,0,in_array('博客',$deskModes)?6:2) as $item):?>
+<a class="entry" href="index.php?page=post-edit&amp;id=<?=(int)$item['id']?>">
+<svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v5h5M9 12h6m-6 4h4"/></svg>
+<span><?=e($item['title'])?></span><?php if(!$item['status']):?><small>草稿</small><?php endif?>
+<time><?=date('m/d H:i',$item['updated_at']??$item['created_at'])?></time></a>
+<?php endforeach;if(!$recent):?><p>还没有文章，<a href="index.php?page=post-edit">写下第一篇</a>。</p><?php endif?>
+</section>
+<a class="template-link" href="index.php?page=folio&tab=home"><div><strong>首页模板</strong><p>当前布局 · <?=e(isset(folio()['templates'])?implode(' + ',f_selection(folio())):(folio()['layout']?'自定义':'默认'))?></p></div><span>选择模板 →</span></a>
+</div>
+<?php include __DIR__.'/_footer.php';?>

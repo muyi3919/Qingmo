@@ -133,6 +133,12 @@ save_data(DATA_DIR . '/counter.php', 1);
 refresh_all_categories();
 
 // 完成
+require_once __DIR__.'/includes/folio.php';
+$templates=array_values(array_intersect(array_keys(F_PRESETS),(array)($_POST['templates']??[])))?:['博客'];
+save_data(DATA_DIR.'/folio.php',array_replace(folio(),['templates'=>$templates,'layout'=>F_COMBOS[implode('+',$templates)]]));
+$initialConfig['site_title']=trim($_POST['blogTitle']??'')?:$initialConfig['site_title'];
+$initialConfig['site_description']=trim($_POST['blogDesc']??'')?:$initialConfig['site_description'];
+if(theme_exists($_POST['design']??''))$initialConfig['theme']=$_POST['design'];
 save_config($initialConfig);
 $installState = 'success';
 require __DIR__ . '/includes/install-view.php';

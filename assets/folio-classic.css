@@ -1,0 +1,13 @@
+/* Only V3 additions. Keep assets/style.css in charge of the original layout. */
+.theme-default .qm-drop{display:inline-block;position:relative;color:#00c}
+.theme-default .qm-drop summary{cursor:pointer;text-decoration:underline}
+.theme-default .qm-drop>div{position:absolute;left:0;top:100%;width:145px;background:#fff;border:1px solid #999;z-index:9;padding:5px 9px}
+.theme-default .qm-drop>div a{display:block;padding:3px 0}
+.theme-default .fpics{display:flex;flex-wrap:wrap;gap:6px}
+.theme-default .fpics a{width:calc(50% - 6px)}
+.theme-default .fpics img,.theme-default .fc img{max-width:100%;height:auto}
+.theme-default .fc{padding:6px 0;border-bottom:1px dashed #ccc;overflow-wrap:anywhere}
+.theme-default .fc h2,.theme-default .folio-home h2{font-size:16px;margin:8px 0}
+.theme-default .story-link{display:block;padding:5px 0}
+.theme-default .story-link time{float:right;color:#666}
+.theme-default .folio-home section{margin-bottom:14px}

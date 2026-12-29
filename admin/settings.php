@@ -91,7 +91,7 @@ include __DIR__ . '/_header.php';
     <div class="msg error"><?php echo e($err); ?></div>
 <?php endif; ?>
 
-<form method="post" class="admin-form">
+<form method="post" class="admin-form"><button type="submit" hidden name="save" value="1">保存设置</button>
     <?php csrf_field(); ?>
     <label>站点标题</label>
     <input type="text" name="site_title" value="<?php echo e($settings['site_title'] ?? ''); ?>" required>
@@ -117,7 +117,7 @@ include __DIR__ . '/_header.php';
         <option value="0" <?php echo ($settings['comment_moderation'] ?? '0') == '0' ? 'selected' : ''; ?>>否</option>
     </select>
 
-    <h3 style="margin-top:24px;border-bottom:1px solid #ccc;padding-bottom:4px;">文章页脚设置</h3>
+    <details class="setting-section"><summary>文章页脚设置</summary>
 
     <label>显示文章页脚</label>
     <select name="show_post_footer">
@@ -132,7 +132,7 @@ include __DIR__ . '/_header.php';
     <label>使用协议（显示在文章页脚）</label>
     <textarea name="usage_agreement" style="height:80px;" placeholder="例如：本站文章采用 CC BY-NC-SA 4.0 协议，转载需注明出处。"><?php echo e($settings['usage_agreement'] ?? ''); ?></textarea>
 
-    <h3 style="margin-top:24px;border-bottom:1px solid #ccc;padding-bottom:4px;">评论邮件通知</h3>
+    </details><details class="setting-section"><summary>评论邮件通知</summary>
 
     <label>有新评论时邮件通知</label>
     <select name="comment_email_on">
@@ -150,13 +150,13 @@ include __DIR__ . '/_header.php';
     <label>通知收件邮箱（站长）</label>
     <input type="email" name="notify_email" value="<?php echo e($settings['notify_email'] ?? ''); ?>" placeholder="admin@example.com">
 
-    <h3 style="margin-top:24px;border-bottom:1px solid #ccc;padding-bottom:4px;">页脚自定义</h3>
+    </details><details class="setting-section"><summary>页脚自定义</summary>
 
     <label>页脚自定义内容（支持 HTML，显示在所有页面底部）</label>
     <textarea name="footer_extra" style="height:90px;" placeholder="例如：&lt;script async src=&quot;https://...&quot;&gt;&lt;/script&gt; 或版权/备案文字、备案号跳链等"><?php echo e($settings['footer_extra'] ?? ''); ?></textarea>
     <p style="font-size:12px;color:#888;margin:2px 0 0;">适合放统计代码、备案号、自定义版权行；内容仅在管理员可编辑，因此视为可信输入。</p>
 
-    <h3 style="margin-top:24px;border-bottom:1px solid #ccc;padding-bottom:4px;">友链</h3>
+    </details><details class="setting-section"><summary>友链</summary>
 
     <label>友链排序</label>
     <select name="links_order">
@@ -164,7 +164,7 @@ include __DIR__ . '/_header.php';
         <option value="random" <?php echo ($settings['links_order'] ?? 'name') === 'random' ? 'selected' : ''; ?>>每次刷新随机排序</option>
     </select>
 
-    <h3 style="margin-top:24px;border-bottom:1px solid #ccc;padding-bottom:4px;">邮件发送方式（SMTP）</h3>
+    </details><details class="setting-section"><summary>邮件发送方式（SMTP）</summary>
 
     <label>发送方式</label>
     <select name="mailer_mode" id="mailerMode">
@@ -203,9 +203,11 @@ include __DIR__ . '/_header.php';
     <input type="email" name="test_email" value="" placeholder="test@example.com">
     <p style="font-size:12px;color:#888;margin:2px 0 8px;">点击下方「保存并发送测试邮件」会先保存以上设置，再向该地址发一封测试信。</p>
 
+<input type="submit" name="send_test" value="保存并发送测试邮件" style="margin-left:6px;">
+    </details>
     <p>
         <input type="submit" name="save" value="保存设置">
-        <input type="submit" name="send_test" value="保存并发送测试邮件" style="margin-left:6px;">
+
     </p>
 </form>
 

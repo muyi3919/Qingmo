@@ -1,4 +1,4 @@
-    </div>
+<?php do_action('qm_after_main',$qmCtx);$qmMain=ob_get_clean();ob_start();?>
     <div class="sidebar">
         <?php do_action('qm_sidebar_top'); // 侧栏顶部（分类之前），公告类小部件常用 ?>
         <div class="box">
@@ -50,7 +50,7 @@
         <?php endif; ?>
         <?php do_action('qm_sidebar'); ?>
     </div>
-    <div class="clear"></div>
+    <?php $qmSide=qm_view('sidebar',ob_get_clean(),$qmCtx);ob_start();?>
     <div class="footer">
         <p>Powered by <strong>轻墨 (Qingmo)</strong> &copy; <?php echo date('Y'); ?> | <a href="rss.php">RSS</a> | <a href="atom.php">Atom</a></p>
         <?php do_action('qm_footer'); ?>
@@ -60,7 +60,13 @@
         if ($qmFooterExtra !== '') echo $qmFooterExtra;
         ?>
     </div>
-</div>
+<?php
+$qmFoot=qm_view('footer',ob_get_clean(),$qmCtx);
+$qmParts=['header'=>$qmHeader,'main'=>$qmMain,'sidebar'=>$qmSide,'footer'=>$qmFoot];
+$qmFallback='<div class="container">'.$qmHeader.'<div class="main">'.$qmMain.'</div>'.$qmSide.'<div class="clear"></div>'.$qmFoot.'</div>';
+echo qm_view('layout',$qmFallback,$qmCtx+$qmParts);
+do_action('qm_body_end',$qmCtx);
+?>
 <?php if (!empty($qmThemeSupportsDark)): ?>
 <script>
 (function () {

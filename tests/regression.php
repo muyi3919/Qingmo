@@ -27,6 +27,14 @@ if (isset($argv[1])) {
     check(count(load_posts()) === 12, 'concurrent post IDs remain unique');
     check(count(load_comments()) === 12, 'concurrent comments are retained');
     check(count(array_unique(array_column(load_comments(), 'id'))) === 12, 'comment IDs remain unique');
+    save_data(DATA_DIR.'/counter.php',1);
+    check(next_post_id()===13, 'stale counter skips existing IDs');
+    require dirname(__DIR__).'/includes/folio.php';
+    check(!folio()['layout'], 'legacy sites keep article layout');
+    check(array_keys(f_chapters(['refs'=>[5,200,1]]))===[5,1], 'book order skips missing chapters');
+    $samples=['moments'=>[['public'=>false],['public'=>true,'rank'=>0,'time'=>1]]];
+    check(array_keys(f_public($samples,'moments'))===[1], 'private moments omitted');
+    require __DIR__.'/folio-check.php';
     $hash = password_hash('test-password-long', PASSWORD_DEFAULT);
     save_users([['id' => 1, 'password' => $hash]]);
     $_SESSION = ['admin_id' => 1, 'auth_version' => hash('sha256', $hash)];
@@ -59,7 +67,7 @@ if (isset($argv[1])) {
     // 编辑页行为（无浏览器环境时以源码断言覆盖）：首次发布跳转带 ID 地址、初始显示不覆盖正文
     $editorSrc = file_get_contents(dirname(__DIR__) . '/admin/post-edit.php');
     check(strpos($editorSrc, "header('Location: index.php?page=post-edit&id='") !== false, 'create redirects to edit url with id');
-    check(strpos($editorSrc, 'applyView(currentView, true)') !== false, 'editor init does not sync empty area over loaded body');
+    check(strpos(file_get_contents(dirname(__DIR__) . '/admin/_editor.php'), 'applyView(currentView, true)') !== false, 'editor init does not sync empty area over loaded body');
     // 子目录部署时 site_base_url 保留目录（RSS 链接不丢目录）
     $_SERVER['HTTP_HOST'] = 'example.test';
     $_SERVER['HTTPS'] = 'on';

@@ -33,7 +33,7 @@ if (!isset($allowed[$ext])) {
 }
 // 真实类型校验
 $info = @getimagesize($file['tmp_name']);
-if ($info === false) {
+if ($info === false || ($info['mime'] ?? '') !== $allowed[$ext]) {
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['ok' => false, 'error' => '文件不是有效图片'], JSON_UNESCAPED_UNICODE);
     exit;
@@ -61,5 +61,6 @@ header('Content-Type: application/json; charset=utf-8');
 echo json_encode([
     'ok' => true,
     'url' => site_base_url() . '/assets/uploads/' . $subDir . '/' . $name,
+    'media_id' => substr(hash('sha256','assets/uploads/'.$subDir.'/'.$name),0,16),
     'path' => 'assets/uploads/' . $subDir . '/' . $name,
 ], JSON_UNESCAPED_UNICODE);
