@@ -300,6 +300,23 @@ function qm_storage_lock($mode) {
     $GLOBALS['_qm_lock_mode'] = $mode;
 }
 
+// Bound the number of lock files. Never acquire the site lock inside this callback.
+function qm_resource_lock(string $kind, string $key, callable $work) {
+    $bucket=substr(hash('sha256',$key),0,2);
+    $lock=fopen(DATA_DIR.'/.qm-'.$kind.'-'.$bucket.'.lock','c');
+    if (!$lock || !flock($lock,LOCK_EX)) throw new RuntimeException('无法锁定数据文件');
+    try {
+        clearstatcache(true);
+        return $work();
+    } finally {
+        fclose($lock);
+    }
+}
+
+function qm_forget_file(string $file): void {
+    unset($GLOBALS['_qm_data_cache'][realpath($file) ?: $file],$GLOBALS['_qm_data_cache'][$file]);
+}
+
 function qm_with_write_lock(callable $write) {
     if (($GLOBALS['_qm_lock_mode'] ?? null) === LOCK_EX) return $write();
     qm_storage_lock(LOCK_EX);
@@ -322,12 +339,15 @@ load_active_plugins();
  * 重算某篇文章的已审核评论数并写回
  */
 function recount_comment_count($post_id) {
-    $post = load_post($post_id);
-    if (!$post) return;
     $approved = array_filter(load_comments($post_id), function ($c) { return (int)($c['status'] ?? 0) === 1; });
-    $post['comment_count'] = count($approved);
-    // 评论计数不影响排序、搜索或可见性。
-    save_data(POSTS_DIR.'/'.(int)$post_id.'.php',$post);
+    qm_resource_lock('post',(string)(int)$post_id,static function() use ($post_id,$approved){
+        $file=POSTS_DIR.'/'.(int)$post_id.'.php';
+        qm_forget_file($file);
+        $post=load_post($post_id);
+        if(!$post)return;
+        $post['comment_count']=count($approved);
+        save_data($file,$post);
+    });
 }
 
 /**
@@ -517,7 +537,13 @@ function save_post($id, $data) {
     }
     $file = POSTS_DIR . '/' . (int)$id . '.php';
     qm_drop_post_index();
-    return save_data($file, $data);
+    return qm_resource_lock('post',(string)(int)$id,static function() use ($file,$data){
+        // Views can advance while an editor prepares its update.
+        qm_forget_file($file);
+        $latest=load_data($file,null);
+        if(isset($latest['view_count']))$data['view_count']=$latest['view_count'];
+        return save_data($file,$data);
+    });
 }
 
 /**
@@ -528,9 +554,10 @@ function delete_post($id) {
     clearstatcache();
 
     $file = POSTS_DIR . '/' . (int)$id . '.php';
-    $key = realpath($file) ?: $file;
-    if (file_exists($file) && !unlink($file)) throw new RuntimeException('文章删除失败');
-    unset($GLOBALS['_qm_data_cache'][$key]);
+    qm_resource_lock('post',(string)(int)$id,static function() use ($file){
+        qm_forget_file($file);
+        if (file_exists($file) && !unlink($file)) throw new RuntimeException('文章删除失败');
+    });
     foreach(array_merge([DATA_DIR.'/folio-history-'.(int)$id.'.php'],glob(DATA_DIR.'/folio-drafts-*-'.(int)$id.'.php')?:[]) as $related){
         if(is_file($related)&&!unlink($related))throw new RuntimeException('清理文章历史失败');
     }
@@ -957,6 +984,8 @@ function qm_is_safe_url($url) {
     if (preg_match('#^[a-z][a-z0-9+.\-]*:#i', $url)) {
         return in_array(strtolower(parse_url($url, PHP_URL_SCHEME)), ['http', 'https', 'mailto'], true);
     }
+    // Imported uploads stay relative so subdirectory installations work.
+    if (preg_match('~^assets/uploads/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.(?:jpe?g|png|gif|webp)$~iD',$url)) return true;
     // 无协议（相对路径 / 站内地址）允许，但开头不能是反斜杠/控制字符
     return !preg_match('#^(\\\\|[^/])#', $url) || strpos($url, '/') === 0;
 }

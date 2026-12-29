@@ -123,7 +123,7 @@ include __DIR__ . '/_header.php';
     <input type="hidden" name="work_id" value="<?=e($draftKey)?>">
     <input type="hidden" name="base_version" value="<?=$baseVersion?>">
     <input type="hidden" name="draft_version" value="<?=e($draft['version']??'')?>">
-    <script src="../assets/folio-drafts.js?v=2"></script>
+    <script src="../assets/folio-drafts.js?v=3"></script>
     <input type="hidden" name="editor_format" id="editorFormat" value="<?php echo $isMd ? 'md' : 'html'; ?>">
     <input type="hidden" name="content" id="contentFinal">
     <input type="hidden" name="md_source" id="mdSourceFinal">
@@ -143,11 +143,12 @@ include __DIR__ . '/_header.php';
             $key=substr($path,strlen($draftPrefix),-4);
             if(!preg_match('/^(?:new[a-f0-9]{24}|0)$/D',$key))continue;
             $item=load_data($path,[]);
-            if($item)$pending[$key]=['time'=>$item['time'],'title'=>$item['title']];
+            if($item)$pending[$key]=['time'=>$item['time'],'title'=>$item['title'],'version'=>$item['version']??''];
         }
         uasort($pending,fn($a,$b)=>$b['time']<=>$a['time']);
         foreach($pending as $key=>$item): ?>
-        <p><a href="index.php?page=post-edit&amp;work_id=<?=e((string)$key)?>"><?=e($item['title']?:'未命名草稿')?> · <?=date('m-d H:i:s',$item['time'])?></a></p>
+        <p><a href="index.php?page=post-edit&amp;work_id=<?=e((string)$key)?>"><?=e($item['title']?:'未命名草稿')?> · <?=date('m-d H:i:s',$item['time'])?></a>
+        <button type="button" data-delete-work="<?=e((string)$key)?>" data-version="<?=e($item['version'])?>">删除草稿</button></p>
         <?php endforeach;endif; ?>
     <?php $choices=($draft?['current'=>$draft]:[])+$history; ?>
     <select id="workList" style="width:auto"><option value="">工作草稿与历史版本</option>

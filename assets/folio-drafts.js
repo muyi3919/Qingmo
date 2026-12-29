@@ -73,6 +73,49 @@ function folioDrafts(form,choices,sync,restore){
     document.getElementById('loadWork').onclick=()=>{
         if(picker.value!==''&&confirm('用此版本替换编辑器中的内容？不会直接发布。'))use(choices[picker.value])
     }
+    const list=document.querySelector('.versions > div')
+    function updateRow(d){
+        if(!workId.startsWith('new')&&workId!=='0')return
+        let button=list.querySelector('[data-delete-work="'+workId+'"]')
+        if(!button){
+            const row=document.createElement('p'),a=document.createElement('a')
+            button=document.createElement('button')
+            button.type='button';button.dataset.deleteWork=workId;button.textContent='删除草稿'
+            a.href=location.href
+            row.append(a,' ',button);list.prepend(row)
+        }
+        button.dataset.version=version.value
+        button.parentElement.querySelector('a').textContent=(d.title||'未命名草稿')+' · 刚刚'
+    }
+    list.addEventListener('click',async event=>{
+        const button=event.target.closest('[data-delete-work]')
+        if(!button||busy)return
+        const key=button.dataset.deleteWork,current=key===workId
+        if(current&&dirty){message.textContent='请先保存当前更改，再删除草稿';return}
+        const title=button.parentElement.querySelector('a').textContent
+        if(!confirm('永久删除工作草稿「'+title+'」？此操作无法撤销。'))return
+        const body=new FormData()
+        body.set('csrf_token',form.elements.csrf_token.value)
+        body.set('delete_work',key);body.set('delete_version',button.dataset.version)
+        const seq=generation
+        busy=true;button.disabled=true
+        try{
+            const response=await fetch('index.php?page=post-edit',{method:'POST',body})
+            if(response.status===409)throw Error('草稿已更新或已删除，请刷新后核对')
+            if(!response.ok||!(await response.json()).deleted)throw Error('删除失败，请检查登录状态')
+            button.parentElement.remove()
+            if(current){
+                if(seq===generation){location.replace('index.php?page=post-edit');return}
+                // Keep edits made while the deletion request was in flight.
+                version.value=''
+                delete choices.current
+                picker.querySelector('[value=current]')?.remove()
+                persist()
+            }
+            message.textContent='工作草稿已删除'
+        }catch(err){button.disabled=false;message.textContent=err.message}
+        finally{busy=false;if(dirty)timer=setTimeout(save,2500)}
+    })
     async function save(){
         if(busy)return
         clearTimeout(timer);persist()
@@ -88,7 +131,7 @@ function folioDrafts(form,choices,sync,restore){
             if(!res.ok||!res.headers.get('content-type')?.includes('application/json'))throw Error('未能同步，请检查登录或网络')
             const json=await res.json()
             if(!json.version)throw Error('同步未确认')
-            version.value=json.version;choices.current=d
+            version.value=json.version;choices.current=d;updateRow(d)
             if(!picker.querySelector('[value=current]'))picker.add(new Option('最新工作草稿','current'))
             picker.value='current';picker.selectedOptions[0].textContent='最新工作草稿'
             if(seq===generation){

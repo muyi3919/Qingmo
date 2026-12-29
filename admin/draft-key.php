@@ -11,3 +11,12 @@ function qm_draft_key(int $postId, $key=null): string {
     }
     return $key;
 }
+
+function qm_delete_new_draft(int $user, string $key, string $version): bool {
+    $path=DATA_DIR.'/folio-drafts-'.$user.'-'.qm_draft_key(0,$key).'.php';
+    $draft=load_data($path,[]);
+    if($version==='' || !hash_equals((string)($draft['version']??''),$version))return false;
+    if(!unlink($path))throw new RuntimeException('无法删除草稿，请检查目录权限');
+    qm_forget_file($path);
+    return true;
+}

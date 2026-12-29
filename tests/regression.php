@@ -12,7 +12,7 @@ if (isset($argv[1])) {
     require dirname(__DIR__) . '/includes/functions.php';
     if ($argv[1] === 'reader') {
         qm_count_post_view(1);
-        if (($GLOBALS['_qm_lock_mode'] ?? null) !== LOCK_UN) exit(2);
+        if (($GLOBALS['_qm_lock_mode'] ?? LOCK_UN) !== LOCK_UN) exit(2);
         exit;
     }
     if ($argv[1] === 'editor') {

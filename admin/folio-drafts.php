@@ -11,6 +11,25 @@ function f_snapshot($p){
 }
 if($id&&!isset($dbPost)){http_response_code(404);exit('文章不存在');}
 require_once __DIR__.'/draft-key.php';
+if($_SERVER['REQUEST_METHOD']==='POST' && isset($_POST['delete_work'])){
+    header('Content-Type: application/json; charset=utf-8');
+    if($id || !is_string($_POST['csrf_token']??null) || !verify_csrf($_POST['csrf_token'])){
+        http_response_code(403);exit('{}');
+    }
+    if(!is_string($_POST['delete_work']) || !is_string($_POST['delete_version']??null)){
+        http_response_code(400);exit('{}');
+    }
+    try{
+        if(!qm_delete_new_draft((int)$_SESSION['admin_id'],$_POST['delete_work'],$_POST['delete_version'])){
+            http_response_code(409);exit('{}');
+        }
+        exit('{"deleted":true}');
+    }catch(InvalidArgumentException $error){
+        http_response_code(400);exit('{}');
+    }catch(RuntimeException $error){
+        http_response_code(503);exit('{}');
+    }
+}
 $draftPrefix=DATA_DIR.'/folio-drafts-'.(int)$_SESSION['admin_id'].'-';
 $key=$_POST['work_id']??$_GET['work_id']??null;
 if(!$id && $key===null && isset($_POST['save_work'])){

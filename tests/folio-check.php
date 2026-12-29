@@ -80,7 +80,45 @@ if(function_exists('imagejpeg') && function_exists('exif_read_data')){
     check($dims[0]===210 && $dims[1]===420,'JPEG thumbnail honors EXIF rotation');
     check($dims['mime']==='image/jpeg' && filesize($thumbnail)<filesize(ROOT_DIR.'/'.$jpeg),'JPEG thumbnail remains compact');
 }
+if(function_exists('imagewebp') && function_exists('imagecreatefromwebp')){
+    $webp='assets/uploads/land.webp';
+    $land=imagecreatetruecolor(1600,1200);
+    for($x=0;$x<1600;$x+=4)imageline($land,$x,0,$x,1199,$x*7919);
+    imagewebp($land,ROOT_DIR.'/'.$webp,92);
+    $smallWebp=f_thumb($webp,160);
+    check($webp!==$smallWebp && getimagesize(ROOT_DIR.'/'.$smallWebp)['mime']==='image/webp','WebP thumbnail stays WebP');
+}
+if(function_exists('imagepng')){
+    $flat='assets/uploads/flat.png';
+    $im=imagecreate(500,500);
+    imagecolorallocate($im,255,255,255);
+    imagepng($im,ROOT_DIR.'/'.$flat,9);
+    $skip=ROOT_DIR.'/assets/thumbs/'.hash('sha256',$flat).'-'.f_thumb_key($flat,ROOT_DIR.'/'.$flat,420).'.png.original';
+    check(f_thumb($flat)===$flat && is_file($skip),'larger thumbnail records original fallback');
+    touch($skip,1000);
+    check(f_thumb($flat)===$flat && filemtime($skip)===1000,'fallback reused without re-encoding');
+    f_trash(substr(hash('sha256',$flat),0,16),folio());
+    check(!is_file($skip),'removing original clears fallback marker');
+}
+if(isset($thumbnail)){
+    $legacy=ROOT_DIR.'/assets/thumbs/'.f_thumb_key($jpeg,ROOT_DIR.'/'.$jpeg,1080).'.jpg';
+    copy($thumbnail,$legacy);
+    $custom=ROOT_DIR.'/'.f_thumb($jpeg,160);
+    f_trash(substr(hash('sha256',$jpeg),0,16),folio());
+    check(!file_exists($thumbnail)&&!file_exists($custom)&&!file_exists($legacy),'trash purges JPEG sizes and legacy URLs');
+    $oldId=substr(hash('sha256',$jpeg),0,16);
+    copy(DATA_DIR.'/media-bin/'.$oldId.'.bin',$legacy);
+    f_clean_old_bin([$oldId=>['path'=>$jpeg]]);
+    check(!is_file($legacy),'old recycle bin records remove residual JPEG thumbnails');
+}
+check(str_contains(md_to_html('![p](assets/uploads/2026/hello-1.jpg)'),'<img '),'relative migrated uploads render in Markdown');
+check(!qm_is_safe_url('assets/uploads/../private.php')&&!qm_is_safe_url('javascript:alert(1)'),'relative upload exception stays narrow');
 $demo=folio();
+save_data($draftDir.$draftA.'.php',['title'=>'A draft','text'=>$photo,'version'=>'new']);
+$ref=f_references(f_media(),$demo)[$mid];
+check(count($ref)===1 && str_contains($ref[0],'A draft'),'media references name the draft');
+check(!qm_delete_new_draft(1,$draftA,'old')&&!qm_delete_new_draft(2,$draftA,'new'),'draft deletion rejects stale versions and different owner');
+check(qm_delete_new_draft(1,$draftA,'new') && !f_references(f_media(),$demo)[$mid] && is_file($draftDir.$draftB.'.php'),'delete only selected draft and release image');
 $demo['albums'][1]=['images'=>[$mid],'title'=>'Album'];
 $blocked=false;
 try{f_trash($mid,$demo);}catch(RuntimeException $e){$blocked=true;}

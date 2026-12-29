@@ -159,7 +159,10 @@ $posts=array_column(load_posts(), 'title','id');?>
 <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif" id="upload"><output id="notice"></output>
 <?php if($tab==='media'):
 try{$refs=f_references($media,$f);}catch(Throwable $problem){$refs=array_fill_keys(array_keys($media),['暂时无法核对，禁止移除']);}
-$bin=f_bin();?>
+$bin=f_bin();
+try{f_clean_old_bin($bin);}
+catch(RuntimeException $problem){echo '<p role="alert">'.e($problem->getMessage()).' 旧缩略图可能仍可访问。</p>';}
+?>
 <details class="setting-section"><summary>回收站（<?=count($bin)?>）</summary>
 <p>可恢复原文件和地址。浏览器离线草稿、外站链接与自定义主题代码不在引用统计内。</p>
 <?php foreach($bin as $bid=>$record):?><p><?=e(basename($record['path']))?> <button name="restore" value="<?=e($bid)?>">恢复原图</button></p><?php endforeach?></details>

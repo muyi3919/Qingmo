@@ -138,7 +138,8 @@ function qm_search_ids(string $term): array {
 }
 
 function qm_count_post_view($id) {
-    return qm_with_write_lock(function () use ($id) {
+    return qm_resource_lock('post',(string)(int)$id,function () use ($id) {
+        qm_forget_file(POSTS_DIR.'/'.(int)$id.'.php');
         $post = load_post($id);
         if (!$post || ($post['status'] ?? 0) != 1) return null;
         $post['view_count'] = (int)($post['view_count'] ?? 0) + 1;
