@@ -67,7 +67,14 @@ if (isset($argv[1])) {
     qm_public_index();
     save_data(DATA_DIR.'/folio-history-99.php',[['text'=>'old']]);
     check(!isset(qm_search_ids('private body')[99]), 'search index drops stale content');
+    save_post(99, ['title'=>'Search marker','status'=>1,'tags'=>['NewTag'],'content'=>'Changed body']);
+    check(is_file(QM_SEARCH_INDEX) && isset(qm_search_ids('newtag')[99]) && isset(qm_search_ids('Changed body')[99]), 'warm search updates tags and body');
+    save_post(99, ['title'=>'Draft marker','status'=>0]);
+    check(is_file(QM_SEARCH_INDEX) && !isset(qm_search_ids('Search marker')[99]) && !isset(qm_search_ids('Draft marker')[99]), 'unpublished post leaves warm search');
+    save_post(99, ['title'=>'Restored marker','status'=>1]);
+    check(isset(qm_search_ids('Restored marker')[99]), 'republished post returns to search');
     delete_post(99);
+    check(is_file(QM_SEARCH_INDEX) && !isset(qm_search_ids('Restored marker')[99]), 'deletion removes only target search row');
     check(!is_file(DATA_DIR.'/folio-history-99.php'),'deleting a post clears its revisions');
     check(isset(qm_search_ids('Concurrent revision')[1]),'search matches article body');
     check(count(qm_post_window(1,3,[],null,true)[0])===3,'chronological feed reads a limited window');

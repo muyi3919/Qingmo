@@ -567,6 +567,7 @@ function save_post($id, $data) {
     }
     $file = POSTS_DIR . '/' . (int)$id . '.php';
     $index = ($GLOBALS['_qm_lock_mode'] ?? null) === LOCK_EX ? qm_read_post_index() : null;
+    $patch = qm_prepare_search_patch((int)$id, $data);
     qm_drop_post_index();
     $saved = qm_resource_lock('post',(string)(int)$id,static function() use ($file,$data){
         // Only an explicit count change should override concurrent views.
@@ -578,7 +579,10 @@ function save_post($id, $data) {
         if(!$changeViews && isset($latest['view_count']))$data['view_count']=$latest['view_count'];
         return save_data($file,$data);
     });
-    if ($saved) qm_patch_post_index($index, (int)$id, $data);
+    if ($saved) {
+        qm_patch_post_index($index, (int)$id, $data);
+        qm_publish_search_patch($patch);
+    } elseif ($patch !== null) @unlink($patch);
     return $saved;
 }
 
@@ -587,6 +591,7 @@ function save_post($id, $data) {
  */
 function delete_post($id) {
     $index = ($GLOBALS['_qm_lock_mode'] ?? null) === LOCK_EX ? qm_read_post_index() : null;
+    $patch = qm_prepare_search_patch((int)$id, null);
     qm_drop_post_index();
     clearstatcache();
 
@@ -596,6 +601,7 @@ function delete_post($id) {
         if (file_exists($file) && !unlink($file)) throw new RuntimeException('文章删除失败');
     });
     qm_patch_post_index($index, (int)$id, null);
+    qm_publish_search_patch($patch);
     foreach(array_merge([DATA_DIR.'/folio-history-'.(int)$id.'.php'],glob(DATA_DIR.'/folio-drafts-*-'.(int)$id.'.php')?:[]) as $related){
         if(is_file($related)&&!unlink($related))throw new RuntimeException('清理文章历史失败');
     }

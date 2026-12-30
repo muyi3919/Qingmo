@@ -111,6 +111,62 @@ function qm_post_window($page, $size = 0, $filter = [], ?callable $matches = nul
 
 // A separate plain-text cache keeps article bodies out of the homepage index.
 // Read one JSON line at a time so long articles do not accumulate in memory.
+function qm_search_line(int $id, array $post): string {
+    $texts = [];
+    foreach (['title','content','summary'] as $field) {
+        $texts[] = mb_strtolower(strip_tags($post[$field]??''));
+    }
+    return json_encode([$id,$texts,array_map('mb_strtolower',$post['tags']??[])],
+        JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE|JSON_THROW_ON_ERROR)."\n";
+}
+
+// Prepare a replacement while the old cache is still readable. A cold or
+// malformed cache falls back to the normal rebuild on the next search.
+function qm_prepare_search_patch(int $id, ?array $post): ?string {
+    if (($GLOBALS['_qm_lock_mode'] ?? null) !== LOCK_EX || !is_file(QM_SEARCH_INDEX)) return null;
+    $in = @fopen(QM_SEARCH_INDEX, 'rb');
+    if (!$in) return null;
+    $tmp = tempnam(DATA_DIR, '.qm-');
+    if (!$tmp) { fclose($in); return null; }
+    $out = @fopen($tmp, 'wb');
+    if (!$out) { fclose($in); @unlink($tmp); return null; }
+    // Also discard unpublished patches on a failed save or early exit.
+    register_shutdown_function(static function () use ($tmp) {
+        if (is_file($tmp)) @unlink($tmp);
+    });
+    $ready = false;
+    try {
+        $header = "<?php exit; __halt_compiler();\n";
+        if (fgets($in) !== $header || fwrite($out, $header) !== strlen($header)) return null;
+        $prefix = '[' . $id . ',';
+        $buffer = '';
+        while (($line = fgets($in)) !== false) {
+            if (!str_ends_with($line, "\n") || !str_starts_with($line, '[')) return null;
+            if (str_starts_with($line, $prefix)) continue;
+            $buffer .= $line;
+            if (strlen($buffer) >= 524288) {
+                if (fwrite($out, $buffer) !== strlen($buffer)) return null;
+                $buffer = '';
+            }
+        }
+        if (!feof($in) || ($buffer !== '' && fwrite($out, $buffer) !== strlen($buffer))) return null;
+        if (($post['status'] ?? 0) == 1) {
+            $line = qm_search_line($id, $post);
+            if (fwrite($out, $line) !== strlen($line)) return null;
+        }
+        $ready = fflush($out);
+        return $ready ? $tmp : null;
+    } finally {
+        fclose($in);
+        fclose($out);
+        if (!$ready) @unlink($tmp);
+    }
+}
+
+function qm_publish_search_patch(?string $tmp): void {
+    if ($tmp !== null && !@rename($tmp, QM_SEARCH_INDEX)) @unlink($tmp);
+}
+
 function qm_search_ids(string $term): array {
     if (!is_file(QM_SEARCH_INDEX)) {
         qm_with_write_lock(static function () {
@@ -127,12 +183,7 @@ function qm_search_ids(string $term): array {
                     $id = (int)$row['id'];
                     $post = qm_include_data(POSTS_DIR.'/'.$id.'.php');
                     if (($post['status']??0)!=1) continue;
-                    $texts = [];
-                    foreach (['title','content','summary'] as $field) {
-                        $texts[] = mb_strtolower(strip_tags($post[$field]??''));
-                    }
-                    $write(json_encode([$id,$texts,array_map('mb_strtolower',$post['tags']??[])],
-                        JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE|JSON_THROW_ON_ERROR)."\n");
+                    $write(qm_search_line($id, $post));
                 }
                 fclose($out);
                 if (!rename($temp,QM_SEARCH_INDEX)) throw new RuntimeException('无法保存搜索缓存');

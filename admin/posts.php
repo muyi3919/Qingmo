@@ -2,7 +2,8 @@
 require_once __DIR__ . '/_guard.php';
 $adminPageTitle = '文章管理';
 
-$msg = '';
+$msg = $_SESSION['qm_posts_notice'] ?? '';
+unset($_SESSION['qm_posts_notice']);
 
 // 插件扩展点：文章管理页顶部动作（用于置顶切换等请求，鉴权后、输出前执行）
 do_action('qm_admin_posts_head');
@@ -15,10 +16,27 @@ if (isset($_GET['delete'])) {
     $id = (int)$_GET['delete'];
     delete_post($id);
     refresh_all_categories();
-    $msg = '文章已删除。';
+    $_SESSION['qm_posts_notice'] = '文章已删除。';
+    $back = array_intersect_key($_GET, array_flip(['page_num','state','keyword','cat']));
+    header('Location: index.php?' . http_build_query(['page'=>'posts'] + array_filter($back, 'is_string')), true, 303);
+    exit;
 }
 
-$posts = load_posts();
+// The public index omits drafts. Read only unindexed files and the visible page.
+// Third-party list filters may expect full posts, including their bodies.
+$useIndex = !qm_has_full_filters() && is_file(QM_POST_INDEX);
+if ($useIndex) {
+    $published = array_column(qm_public_index(), null, 'id');
+    $posts = [];
+    foreach (glob(POSTS_DIR . '/*.php') ?: [] as $file) {
+        $row = $published[(int)basename($file, '.php')] ?? load_data($file);
+        if (is_array($row)) $posts[] = $row;
+    }
+    usort($posts, static fn($a,$b) => ($b['created_at'] ?? 0) <=> ($a['created_at'] ?? 0));
+    $posts = apply_filters('qm_posts_list', $posts, []);
+} else {
+    $posts = load_posts();
+}
 $keyword=trim((string)($_GET['keyword']??''));
 $state=(string)($_GET['state']??'');
 $filterCat=(int)($_GET['cat']??0);
@@ -31,8 +49,12 @@ $perPage = 15;
 $p = (int)($_GET['page_num'] ?? 1);
 $total = count($posts);
 $pg = paginate($total, $p, $perPage);
+$returnQuery = e(http_build_query(['page_num'=>$pg['page'],'state'=>$state,'cat'=>$filterCat,'keyword'=>$keyword]));
 $posts = array_slice($posts, $pg['offset'], $pg['perPage']);
 
+if ($useIndex) {
+    $posts = array_filter(array_map(static fn($row) => load_post($row['id']), $posts));
+}
 $cats = load_categories();
 $catMap = array_column($cats, 'name', 'id');
 $token = csrf_token();
@@ -58,7 +80,7 @@ include __DIR__ . '/_header.php';
     <?php foreach ($posts as $p):
         // 插件扩展点：每行操作区（编辑/删除 之后可追加，如「置顶」）
         $rowActions = '<a href="index.php?page=post-edit&id=' . $p['id'] . '">编辑</a> | '
-            . '<a href="index.php?page=posts&delete=' . $p['id'] . '&token=' . $token . '" onclick="return confirm(\'确定删除？\')" style="color:red">删除</a>';
+            . '<a href="index.php?page=posts&delete=' . $p['id'] . '&token=' . $token . '&amp;' . $returnQuery . '" onclick="return confirm(\'确定删除？\')" style="color:red">删除</a>';
         $rowActions = apply_filters('qm_post_row_actions', $rowActions, $p, $token);
     ?>
     <tr>
