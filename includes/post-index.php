@@ -31,6 +31,33 @@ function qm_read_post_index() {
     return $rows;
 }
 
+function qm_index_row(array $post): array {
+    return array_intersect_key($post, array_flip(['id','created_at','sticky','title','category_id','tags','status']));
+}
+
+// Republish a warm index under the same write lock, without opening unrelated posts.
+function qm_patch_post_index(?array $rows, int $id, ?array $post): void {
+    if ($rows === null) return;
+    $row = ($post['status'] ?? 0) == 1 ? qm_index_row($post) : null;
+    $next = [];
+    foreach ($rows as $old) {
+        if ((int)$old['id'] === $id) {
+            if ($row !== null && ($old['created_at'] ?? 0) == ($row['created_at'] ?? 0)) {
+                $next[] = $row;
+                $row = null;
+            }
+            continue;
+        }
+        if ($row !== null && ($row['created_at'] ?? 0) > ($old['created_at'] ?? 0)) {
+            $next[] = $row;
+            $row = null;
+        }
+        $next[] = $old;
+    }
+    if ($row !== null) $next[] = $row;
+    save_data(QM_POST_INDEX, $next);
+}
+
 function qm_public_index() {
     $rows = qm_read_post_index();
     if (is_array($rows)) return $rows;
@@ -39,11 +66,10 @@ function qm_public_index() {
         $rows = qm_read_post_index();
         if (is_array($rows)) return $rows;
         $rows = [];
-        $fields = array_flip(['id','created_at','sticky','title','category_id','tags','status']);
         foreach (glob(POSTS_DIR . '/*.php') ?: [] as $file) {
             $post = qm_include_data($file);
             if (!is_array($post) || ($post['status'] ?? 0) != 1) continue;
-            $rows[] = array_intersect_key($post, $fields);
+            $rows[] = qm_index_row($post);
         }
         usort($rows, fn($a,$b) => ($b['created_at'] ?? 0) <=> ($a['created_at'] ?? 0));
         save_data(QM_POST_INDEX, $rows);

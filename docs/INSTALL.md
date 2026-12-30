@@ -4,6 +4,8 @@
 
 已有网站请先看[升级与回滚](../FOLIO.md)。以下步骤适用于空白目录。
 
+启用 OPcache 时，请在 Web 服务使用的 php.ini 中保留 opcache.validate_timestamps=1。关闭时间检查可能让访客持续看到旧文章。修改后请重启对应的 PHP 服务。
+
 ## 本地试用
 
 安装 PHP 8.0 或更高版本，在包含 `index.php` 的目录打开终端，运行以下命令。

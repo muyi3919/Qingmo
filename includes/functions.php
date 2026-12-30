@@ -566,8 +566,9 @@ function save_post($id, $data) {
         $data['category_id'] = qm_default_category_id();
     }
     $file = POSTS_DIR . '/' . (int)$id . '.php';
+    $index = ($GLOBALS['_qm_lock_mode'] ?? null) === LOCK_EX ? qm_read_post_index() : null;
     qm_drop_post_index();
-    return qm_resource_lock('post',(string)(int)$id,static function() use ($file,$data){
+    $saved = qm_resource_lock('post',(string)(int)$id,static function() use ($file,$data){
         // Only an explicit count change should override concurrent views.
         $original = $GLOBALS['_qm_data_cache'][realpath($file) ?: $file] ?? null;
         $changeViews = isset($data['view_count']) &&
@@ -577,12 +578,15 @@ function save_post($id, $data) {
         if(!$changeViews && isset($latest['view_count']))$data['view_count']=$latest['view_count'];
         return save_data($file,$data);
     });
+    if ($saved) qm_patch_post_index($index, (int)$id, $data);
+    return $saved;
 }
 
 /**
  * 删除文章
  */
 function delete_post($id) {
+    $index = ($GLOBALS['_qm_lock_mode'] ?? null) === LOCK_EX ? qm_read_post_index() : null;
     qm_drop_post_index();
     clearstatcache();
 
@@ -591,6 +595,7 @@ function delete_post($id) {
         qm_forget_file($file);
         if (file_exists($file) && !unlink($file)) throw new RuntimeException('文章删除失败');
     });
+    qm_patch_post_index($index, (int)$id, null);
     foreach(array_merge([DATA_DIR.'/folio-history-'.(int)$id.'.php'],glob(DATA_DIR.'/folio-drafts-*-'.(int)$id.'.php')?:[]) as $related){
         if(is_file($related)&&!unlink($related))throw new RuntimeException('清理文章历史失败');
     }
@@ -799,7 +804,7 @@ function slugify($str) {
  * 统计分类文章数
  */
 function count_category_posts($cat_id) {
-    $posts = load_posts(['status' => 1]);
+    $posts = qm_public_index();
     $count = 0;
     foreach ($posts as $p) {
         if (($p['category_id'] ?? 0) == $cat_id) $count++;
@@ -812,8 +817,13 @@ function count_category_posts($cat_id) {
  */
 function refresh_all_categories() {
     $cats = load_categories();
+    $counts = [];
+    foreach (qm_public_index() as $row) {
+        $id = (int)($row['category_id'] ?? 0);
+        $counts[$id] = ($counts[$id] ?? 0) + 1;
+    }
     foreach ($cats as &$cat) {
-        $cat['post_count'] = count_category_posts($cat['id']);
+        $cat['post_count'] = $counts[(int)$cat['id']] ?? 0;
     }
     save_categories($cats);
 }

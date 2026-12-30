@@ -98,6 +98,9 @@
     var formatInput = document.getElementById('editorFormat');
     var mdArea = document.getElementById('mdArea');
     var richArea = document.getElementById('richArea');
+    function richContent() {
+        return richArea.innerHTML.replace(/(<img\b[^>]*?\ssrc=")\.\.\/(assets\/uploads\/)/gi, '$1$2');
+    }
     var sourceArea = document.getElementById('sourceArea');
     var mdPreview = document.getElementById('mdPreview');
     var fileInput = document.getElementById('qmImageInput');
@@ -184,7 +187,7 @@
     /* ---------- 视图切换 ---------- */
     function syncState() {
         if (currentView === 'md') state.md = mdArea.value;
-        else if (currentView === 'rich') state.html = richArea.innerHTML;
+        else if (currentView === 'rich') state.html = richContent();
         else if (currentView === 'source') state.html = sourceArea.value;
     }
     function applyView(view, skipSync) {
@@ -193,7 +196,14 @@
         currentView = view;
         // 更新可见输入框内容
         if (view === 'md') { mdArea.value = state.md; }
-        if (view === 'rich') { richArea.innerHTML = state.html; }
+        if (view === 'rich') {
+            var template = document.createElement('template');
+            template.innerHTML = state.html;
+            template.content.querySelectorAll('img[src^="assets/uploads/"]').forEach(function(img) {
+                img.setAttribute('src', '../' + img.getAttribute('src'));
+            });
+            richArea.replaceChildren(template.content);
+        }
         if (view === 'source') { sourceArea.value = state.html; }
 
         mdArea.style.display = view === 'md' ? 'block' : 'none';
@@ -260,11 +270,11 @@
             } else {
                 document.execCommand(cmd, false, null);
             }
-            state.html = richArea.innerHTML;
+            state.html = richContent();
         });
     });
-    richArea.addEventListener('input', function () { state.html = richArea.innerHTML; });
-    richArea.addEventListener('blur', function () { state.html = richArea.innerHTML; });
+    richArea.addEventListener('input', function () { state.html = richContent(); });
+    richArea.addEventListener('blur', function () { state.html = richContent(); });
     sourceArea.addEventListener('input', function () { state.html = sourceArea.value; });
 
     // 粘贴净化（普通粘贴去掉网页格式，避免脏样式）
@@ -287,7 +297,7 @@
         } else {
             document.execCommand('insertText', false, text);
         }
-        state.html = richArea.innerHTML;
+        state.html = richContent();
     });
 
     /* ---------- 图片上传（md / 富文本通用） ---------- */
@@ -348,7 +358,7 @@
         } else if (currentView === 'rich') {
             richArea.focus();
             document.execCommand('insertHTML', false, '<img src="' + url + '" alt="' + clean + '" style="max-width:100%">');
-            state.html = richArea.innerHTML;
+            state.html = richContent();
         } else {
             var s = sourceArea.selectionStart, e = sourceArea.selectionEnd;
             var img = '<img src="' + url + '" alt="' + clean + '" style="max-width:100%">';

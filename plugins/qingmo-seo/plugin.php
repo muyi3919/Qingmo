@@ -28,7 +28,7 @@ function qm_seo_desc($content, $len = 150) {
 
 function qm_seo_first_image($html) {
     if (preg_match('/<img[^>]+src=["\']([^"\']+)["\']/i', (string)$html, $m)) {
-        return $m[1];
+        return str_starts_with($m[1], 'assets/uploads/') ? site_base_url() . '/' . $m[1] : $m[1];
     }
     return '';
 }

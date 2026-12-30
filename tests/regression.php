@@ -56,7 +56,12 @@ if (isset($argv[1])) {
     check(is_file(QM_POST_INDEX), 'view updates preserve index');
     save_post(99, ['title'=>'Index fixture','content'=>'Private body','status'=>1,'created_at'=>time()]);
     check(qm_post_window(1, 5)[0][0]['id'] === 99 && !str_contains(file_get_contents(QM_POST_INDEX),'Private body'), 'new post indexed without body');
+    save_post(99, ['title'=>'Moved','status'=>1,'category_id'=>555,'created_at'=>1]);
+    check(is_file(QM_POST_INDEX) && count_category_posts(555) === 1, 'warm index survives category changes');
+    $moved = array_column(qm_read_post_index(), null, 'id');
+    check($moved[99]['title'] === 'Moved', 'edited title is available before next public request');
     save_post(99, ['title'=>'Unpublished','status'=>0]);
+    check(is_file(QM_POST_INDEX) && count_category_posts(555) === 0, 'unpublished post removed from category');
     check(count(qm_public_index()) === 12, 'unpublished post leaves index');
     save_post(99, ['title'=>'Published','status'=>1]);
     qm_public_index();
