@@ -74,7 +74,7 @@ echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
         <?php endif; ?>
         <description><![CDATA[<?php echo qm_cdata($excerpt); ?>]]></description>
         <?php if ($contentFull !== ''): ?>
-        <content:encoded><![CDATA[<?php echo qm_cdata($contentFull); ?>]]></content:encoded>
+        <content:encoded><![CDATA[<?php echo qm_cdata(qm_feed_images($contentFull, $siteUrl)); ?>]]></content:encoded>
         <?php endif; ?>
     </item>
     <?php endforeach; ?>

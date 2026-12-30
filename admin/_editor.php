@@ -122,6 +122,7 @@
                 .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
     function mdInline(t) {
+        t = t.replace(/(!\[[^\]]*\]\()assets\/uploads\//gi, '$1../assets/uploads/');
         t = escapeHtml(t);
         t = t.replace(/`([^`]+)`/g, '<code>$1</code>');
         t = t.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, '<img src="$2" alt="$1" loading="lazy">');

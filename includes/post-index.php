@@ -41,7 +41,7 @@ function qm_public_index() {
         $rows = [];
         $fields = array_flip(['id','created_at','sticky','title','category_id','tags','status']);
         foreach (glob(POSTS_DIR . '/*.php') ?: [] as $file) {
-            $post = include $file;
+            $post = qm_include_data($file);
             if (!is_array($post) || ($post['status'] ?? 0) != 1) continue;
             $rows[] = array_intersect_key($post, $fields);
         }
@@ -99,7 +99,7 @@ function qm_search_ids(string $term): array {
                 $write("<?php exit; __halt_compiler();\n");
                 foreach (qm_public_index() as $row) {
                     $id = (int)$row['id'];
-                    $post = include POSTS_DIR.'/'.$id.'.php';
+                    $post = qm_include_data(POSTS_DIR.'/'.$id.'.php');
                     if (($post['status']??0)!=1) continue;
                     $texts = [];
                     foreach (['title','content','summary'] as $field) {

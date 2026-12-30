@@ -80,7 +80,7 @@ echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
         <?php endforeach; ?>
         <summary type="html"><![CDATA[<?php echo qm_atom_cdata('<p>' . $excerpt . '</p>'); ?>]]></summary>
         <?php if ($contentFull !== ''): ?>
-        <content type="html"><![CDATA[<?php echo qm_atom_cdata($contentFull); ?>]]></content>
+        <content type="html"><![CDATA[<?php echo qm_atom_cdata(qm_feed_images($contentFull, $siteUrl)); ?>]]></content>
         <?php endif; ?>
     </entry>
     <?php endforeach; ?>

@@ -313,7 +313,18 @@ function qm_resource_lock(string $kind, string $key, callable $work) {
     }
 }
 
+// A parallel reader may repopulate OPcache after a writer's atomic rename.
+function qm_invalidate_opcode(string $file): void {
+    if (function_exists('opcache_invalidate')) @opcache_invalidate($file, true);
+}
+
+function qm_include_data(string $file) {
+    if (($GLOBALS['_qm_lock_mode'] ?? null) === LOCK_EX) qm_invalidate_opcode($file);
+    return include $file;
+}
+
 function qm_forget_file(string $file): void {
+    qm_invalidate_opcode($file);
     unset($GLOBALS['_qm_data_cache'][realpath($file) ?: $file],$GLOBALS['_qm_data_cache'][$file]);
 }
 
@@ -435,7 +446,7 @@ function load_data($file, $default = []) {
     // or new file without waiting for an unrelated admin transaction.
     $data=$default;
     if (is_file($file)) {
-        $data=@include $file;
+        $data=@qm_include_data($file);
         if ($data===false) {
             clearstatcache(true, $file);
             if (!is_file($file)) $data=$default;
@@ -443,6 +454,17 @@ function load_data($file, $default = []) {
     }
     $GLOBALS['_qm_data_cache'][$key] = $data;
     return $data;
+}
+
+// On Windows an open reader can briefly prevent replacement. Never unlink the target.
+function qm_publish_data_file(string $tmp, string $file): bool {
+    if (@rename($tmp, $file)) return true;
+    if (PHP_OS_FAMILY !== 'Windows') return false;
+    foreach ([1000, 2000, 4000, 8000, 16000, 32000] as $delay) {
+        usleep($delay);
+        if (@rename($tmp, $file)) return true;
+    }
+    return false;
 }
 
 /**
@@ -456,10 +478,10 @@ function save_data($file, $data) {
     $content = "<?php\n// 数据文件，由系统自动生成\nreturn " . var_export($data, true) . ";\n";
     $tmp = @tempnam($dir, '.qm-');
     $ok = $tmp !== false && @file_put_contents($tmp, $content) === strlen($content)
-        && @rename($tmp, $file);
+        && qm_publish_data_file($tmp, $file);
     if ($tmp !== false && file_exists($tmp)) @unlink($tmp);
     if ($ok) {
-        if (function_exists('opcache_invalidate')) @opcache_invalidate($file, true);
+        qm_invalidate_opcode($file);
         $key = realpath($file) !== false ? realpath($file) : $file;
         $GLOBALS['_qm_data_cache'][$key] = $data;
     }
@@ -507,6 +529,14 @@ function load_posts($filter = []) {
 /**
  * 加载单篇文章
  */
+function qm_feed_images(string $html, string $base): string {
+    return preg_replace_callback(
+        '~(<img\b[^>]*?\ssrc\s*=\s*["\x27])(assets/uploads/)~i',
+        static fn($m) => $m[1] . e(rtrim($base, '/')) . '/' . $m[2],
+        $html
+    ) ?? $html;
+}
+
 function load_post($id) {
     $file = POSTS_DIR . '/' . (int)$id . '.php';
     return load_data($file, null);
@@ -538,10 +568,13 @@ function save_post($id, $data) {
     $file = POSTS_DIR . '/' . (int)$id . '.php';
     qm_drop_post_index();
     return qm_resource_lock('post',(string)(int)$id,static function() use ($file,$data){
-        // Views can advance while an editor prepares its update.
+        // Only an explicit count change should override concurrent views.
+        $original = $GLOBALS['_qm_data_cache'][realpath($file) ?: $file] ?? null;
+        $changeViews = isset($data['view_count']) &&
+            (!is_array($original) || (int)$data['view_count'] !== (int)($original['view_count'] ?? 0));
         qm_forget_file($file);
         $latest=load_data($file,null);
-        if(isset($latest['view_count']))$data['view_count']=$latest['view_count'];
+        if(!$changeViews && isset($latest['view_count']))$data['view_count']=$latest['view_count'];
         return save_data($file,$data);
     });
 }

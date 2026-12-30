@@ -41,6 +41,15 @@ if (isset($argv[1])) {
     check(count(array_unique(array_column(load_comments(), 'id'))) === 12, 'comment IDs remain unique');
     check(load_post(1)['view_count'] === 12, 'parallel readers retain every view');
     check(load_post(1)['content'] === 'Concurrent revision', 'concurrent edit survives view updates');
+    foreach ([5000, 0, 12] as $views) {
+        $edited = load_post(1);
+        $edited['view_count'] = $views;
+        save_post(1, $edited);
+        qm_forget_file(POSTS_DIR . '/1.php');
+        check(load_post(1)['view_count'] === $views, "plugin sets views to $views");
+    }
+    check(qm_feed_images('<img src="assets/uploads/p.jpg">', 'https://example.org/blog/') ===
+        '<img src="https://example.org/blog/assets/uploads/p.jpg">', 'feed images use site subdirectory');
     [$slice, $pg, $total] = qm_post_window(2, 5);
     check(count($slice) === 5 && $total === 12 && $pg['offset'] === 5, 'index paginates published posts');
     qm_count_post_view(1);
