@@ -2,8 +2,8 @@
 require_once __DIR__ . '/_guard.php';
 $adminPageTitle = '主题管理';
 
-$msg = '';
-$err = '';
+require_once __DIR__.'/_extensions.php';
+[$msg,$err]=qm_extension_request('themes');
 
 // 启用主题
 if (isset($_GET['activate'])) {
@@ -23,6 +23,7 @@ if (isset($_GET['activate'])) {
 
 $current = get_active_theme();
 $themes = list_themes();
+usort($themes,static fn($a,$b)=>($b['slug']==='default')<=>($a['slug']==='default'));
 $token = csrf_token();
 
 include __DIR__ . '/_header.php';
@@ -59,6 +60,10 @@ include __DIR__ . '/_header.php';
                 <?php else: ?>
                     <a href="index.php?page=themes&activate=<?php echo e($t['slug']); ?>&token=<?php echo $token; ?>">启用</a>
                 <?php endif; ?>
+                <?php try {
+                    qm_extension_guard('themes',$t['slug']);
+                    qm_extension_action('themes','remove',$t['slug'],$t['name']);
+                } catch(RuntimeException $locked) { /* Protected or active. */ } ?>
             </td>
         </tr>
         <?php endforeach; ?>
@@ -70,4 +75,5 @@ include __DIR__ . '/_header.php';
     </p>
 <?php endif; ?>
 
+<?php qm_extension_bin('themes'); ?>
 <?php include __DIR__ . '/_footer.php'; ?>

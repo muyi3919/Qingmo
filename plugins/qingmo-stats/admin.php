@@ -10,19 +10,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_stats'])) {
         $ok = '';
         $err = '安全验证失败，请刷新页面重试。';
     } else {
-        qm_stats_save(array_merge(qm_stats_data(), ['config' => [
+        qm_stats_transaction(fn()=>qm_stats_save(array_merge(qm_stats_data(), ['config' => [
             'enabled'     => (int)($_POST['enabled'] ?? 0),
             'count_admin' => (int)($_POST['count_admin'] ?? 0),
             'sidebar'     => (int)($_POST['sidebar'] ?? 0),
             'keep_days'   => max(7, (int)($_POST['keep_days'] ?? 120)),
             'ip_mode'     => ($_POST['ip_mode'] ?? 'hash') === 'raw' ? 'raw' : 'hash',
-        ]]));
+        ]])));
         $ok = '设置已保存。';
     }
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reset_stats'])) {
     if (verify_csrf($_POST['csrf_token'] ?? '')) {
-        qm_stats_save(['config' => qm_stats_data()['config']]);
+        qm_stats_transaction(fn()=>qm_stats_save(['config' => qm_stats_data()['config']??[]]));
         $ok = '统计数据已清空。';
     }
 }

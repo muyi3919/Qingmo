@@ -2,8 +2,8 @@
 require_once __DIR__ . '/_guard.php';
 $adminPageTitle = '插件管理';
 
-$msg = '';
-$err = '';
+require_once __DIR__.'/_extensions.php';
+[$msg,$err]=qm_extension_request('plugins');
 
 // 启用 / 停用
 if (isset($_GET['toggle'])) {
@@ -67,6 +67,10 @@ include __DIR__ . '/_header.php';
                 <?php if ($hasSettings): ?>
                     | <a href="plugin-settings.php?slug=<?php echo urlencode($p['slug']); ?>">设置</a>
                 <?php endif; ?>
+                <?php try {
+                    qm_extension_guard('plugins',$p['slug']);
+                    qm_extension_action('plugins','remove',$p['slug'],$p['name']);
+                } catch(RuntimeException $locked) { /* Protected or active. */ } ?>
             </td>
         </tr>
         <?php endforeach; ?>
@@ -80,4 +84,5 @@ include __DIR__ . '/_header.php';
     </p>
 <?php endif; ?>
 
+<?php qm_extension_bin('plugins'); ?>
 <?php include __DIR__ . '/_footer.php'; ?>

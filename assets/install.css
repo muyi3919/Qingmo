@@ -22,3 +22,15 @@ button:focus-visible,a:focus-visible{outline:3px solid #8aa9c9;outline-offset:4p
 .success-mark{width:48px;height:48px;display:grid;place-items:center;background:#edf6ef;color:#457153;font-size:25px;border-radius:50%;margin:0 0 22px}
 .back-link{display:block;text-align:center;color:#526b86;font-size:14px;margin:20px 0 0;text-underline-offset:4px}
 @media(max-width:480px){body{padding:20px 14px}.setup-card{padding:28px 24px;border-radius:24px}h1{font-size:24px}.brand{margin-bottom:26px}}
+body{background:#f3f5f1;color:#253b31;padding-block:28px}
+.setup-card{border:1px solid #dce4dd;border-radius:18px;box-shadow:0 12px 42px #2446320c}
+.brand-mark{background:#e1ebe3;color:#266552}
+.setup-card button,.setup-card button:hover{background:#266552}
+.setup-types{display:flex;gap:15px;padding:0;border:0;margin:18px 0 0;flex-wrap:wrap}
+.setup-types legend{font-size:14px}
+.setup-types label{display:flex;align-items:center;gap:5px;margin:8px 0;cursor:pointer}
+.setup-types input{width:16px;height:16px;accent-color:#266552}
+.setup-card [hidden]{display:none!important}
+#setupSteps{font-weight:600;font-size:13px;color:#266552}
+.setup-card select{display:block;width:100%;margin-top:9px;background:white;border:1px solid #d9dfda;border-radius:10px;padding:12px;font-size:15px}
+.setup-card #previous{background:#eef4ee;color:#266552}

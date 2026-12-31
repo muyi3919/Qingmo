@@ -8,7 +8,19 @@ if (isset($argv[1])) {
     define('POSTS_DIR', DATA_DIR . '/posts');
     define('THEMES_DIR', ROOT_DIR . '/themes');
     define('PLUGINS_DIR', ROOT_DIR . '/plugins');
+    if ($argv[1] === 'reader') define('QM_PUBLIC_READ', true);
     require dirname(__DIR__) . '/includes/functions.php';
+    if ($argv[1] === 'reader') {
+        qm_count_post_view(1);
+        if (($GLOBALS['_qm_lock_mode'] ?? LOCK_UN) !== LOCK_UN) exit(2);
+        exit;
+    }
+    if ($argv[1] === 'editor') {
+        $post = load_post(1);
+        $post['content'] = 'Concurrent revision';
+        save_post(1, $post);
+        exit;
+    }
     if ($argv[1] === 'worker') {
         $id = next_post_id();
         save_post($id, ['title' => 'Concurrent', 'status' => 1]);
@@ -27,6 +39,59 @@ if (isset($argv[1])) {
     check(count(load_posts()) === 12, 'concurrent post IDs remain unique');
     check(count(load_comments()) === 12, 'concurrent comments are retained');
     check(count(array_unique(array_column(load_comments(), 'id'))) === 12, 'comment IDs remain unique');
+    check(load_post(1)['view_count'] === 12, 'parallel readers retain every view');
+    check(load_post(1)['content'] === 'Concurrent revision', 'concurrent edit survives view updates');
+    foreach ([5000, 0, 12] as $views) {
+        $edited = load_post(1);
+        $edited['view_count'] = $views;
+        save_post(1, $edited);
+        qm_forget_file(POSTS_DIR . '/1.php');
+        check(load_post(1)['view_count'] === $views, "plugin sets views to $views");
+    }
+    check(qm_feed_images('<img src="assets/uploads/p.jpg">', 'https://example.org/blog/') ===
+        '<img src="https://example.org/blog/assets/uploads/p.jpg">', 'feed images use site subdirectory');
+    [$slice, $pg, $total] = qm_post_window(2, 5);
+    check(count($slice) === 5 && $total === 12 && $pg['offset'] === 5, 'index paginates published posts');
+    qm_count_post_view(1);
+    check(is_file(QM_POST_INDEX), 'view updates preserve index');
+    save_post(99, ['title'=>'Index fixture','content'=>'Private body','status'=>1,'created_at'=>time()]);
+    check(qm_post_window(1, 5)[0][0]['id'] === 99 && !str_contains(file_get_contents(QM_POST_INDEX),'Private body'), 'new post indexed without body');
+    save_post(99, ['title'=>'Moved','status'=>1,'category_id'=>555,'created_at'=>1]);
+    check(is_file(QM_POST_INDEX) && count_category_posts(555) === 1, 'warm index survives category changes');
+    $moved = array_column(qm_read_post_index(), null, 'id');
+    check($moved[99]['title'] === 'Moved', 'edited title is available before next public request');
+    save_post(99, ['title'=>'Unpublished','status'=>0]);
+    check(is_file(QM_POST_INDEX) && count_category_posts(555) === 0, 'unpublished post removed from category');
+    check(count(qm_public_index()) === 12, 'unpublished post leaves index');
+    save_post(99, ['title'=>'Published','status'=>1]);
+    qm_public_index();
+    save_data(DATA_DIR.'/folio-history-99.php',[['text'=>'old']]);
+    check(!isset(qm_search_ids('private body')[99]), 'search index drops stale content');
+    save_post(99, ['title'=>'Search marker','status'=>1,'tags'=>['NewTag'],'content'=>'Changed body']);
+    check(is_file(QM_SEARCH_INDEX) && isset(qm_search_ids('newtag')[99]) && isset(qm_search_ids('Changed body')[99]), 'warm search updates tags and body');
+    save_post(99, ['title'=>'Draft marker','status'=>0]);
+    check(is_file(QM_SEARCH_INDEX) && !isset(qm_search_ids('Search marker')[99]) && !isset(qm_search_ids('Draft marker')[99]), 'unpublished post leaves warm search');
+    save_post(99, ['title'=>'Restored marker','status'=>1]);
+    check(isset(qm_search_ids('Restored marker')[99]), 'republished post returns to search');
+    delete_post(99);
+    check(is_file(QM_SEARCH_INDEX) && !isset(qm_search_ids('Restored marker')[99]), 'deletion removes only target search row');
+    check(!is_file(DATA_DIR.'/folio-history-99.php'),'deleting a post clears its revisions');
+    check(isset(qm_search_ids('Concurrent revision')[1]),'search matches article body');
+    check(count(qm_post_window(1,3,[],null,true)[0])===3,'chronological feed reads a limited window');
+    check(count(qm_public_index()) === 12, 'deleted post leaves index');
+    file_put_contents(QM_POST_INDEX, '<?php return [');
+    $GLOBALS['_qm_data_cache'] = [];
+    check(count(qm_public_index()) === 12, 'broken index rebuilt from post files');
+    $picker = qm_emotion_picker_html();
+    check(str_contains($picker,'data-src=') && !preg_match('/<img[^>]*\ssrc=/', $picker), 'closed picker has no image requests');
+    save_data(DATA_DIR.'/counter.php',1);
+    check(next_post_id()===13, 'stale counter skips existing IDs');
+    require dirname(__DIR__).'/includes/folio.php';
+    check(!folio()['layout'], 'legacy sites keep article layout');
+    check(array_keys(f_chapters(['refs'=>[5,200,1]]))===[5,1], 'book order skips missing chapters');
+    $samples=['moments'=>[['public'=>false],['public'=>true,'rank'=>0,'time'=>1]]];
+    check(array_keys(f_public($samples,'moments'))===[1], 'private moments omitted');
+    require __DIR__.'/folio-check.php';
     $hash = password_hash('test-password-long', PASSWORD_DEFAULT);
     save_users([['id' => 1, 'password' => $hash]]);
     $_SESSION = ['admin_id' => 1, 'auth_version' => hash('sha256', $hash)];
@@ -59,7 +124,7 @@ if (isset($argv[1])) {
     // 编辑页行为（无浏览器环境时以源码断言覆盖）：首次发布跳转带 ID 地址、初始显示不覆盖正文
     $editorSrc = file_get_contents(dirname(__DIR__) . '/admin/post-edit.php');
     check(strpos($editorSrc, "header('Location: index.php?page=post-edit&id='") !== false, 'create redirects to edit url with id');
-    check(strpos($editorSrc, 'applyView(currentView, true)') !== false, 'editor init does not sync empty area over loaded body');
+    check(strpos(file_get_contents(dirname(__DIR__) . '/admin/_editor.php'), 'applyView(currentView, true)') !== false, 'editor init does not sync empty area over loaded body');
     // 子目录部署时 site_base_url 保留目录（RSS 链接不丢目录）
     $_SERVER['HTTP_HOST'] = 'example.test';
     $_SERVER['HTTPS'] = 'on';
@@ -102,12 +167,19 @@ $root = sys_get_temp_dir() . '/qingmo-test-' . bin2hex(random_bytes(8));
 mkdir($root, 0700, true);
 $processes = [];
 try {
-    for ($i = 0; $i < 12; $i++) {
-        $processes[] = proc_open([PHP_BINARY, __FILE__, 'worker', $root], [0 => ['pipe', 'r'], 1 => STDOUT, 2 => STDERR], $pipes);
-        fclose($pipes[0]);
-    }
-    foreach ($processes as $p) {
-        if (proc_close($p) !== 0) throw new RuntimeException('Worker failed');
+    foreach (['worker', 'reader'] as $mode) {
+        $processes = [];
+        for ($i = 0; $i < 12; $i++) {
+            $processes[] = proc_open([PHP_BINARY, __FILE__, $mode, $root], [0 => ['pipe', 'r'], 1 => STDOUT, 2 => STDERR], $pipes);
+            fclose($pipes[0]);
+            if ($mode === 'reader' && $i === 5) {
+                $processes[] = proc_open([PHP_BINARY, __FILE__, 'editor', $root], [0 => ['pipe', 'r'], 1 => STDOUT, 2 => STDERR], $pipes);
+                fclose($pipes[0]);
+            }
+        }
+        foreach ($processes as $p) {
+            if (proc_close($p) !== 0) throw new RuntimeException('Worker failed');
+        }
     }
     $p = proc_open([PHP_BINARY, __FILE__, 'verify', $root], [0 => ['pipe', 'r'], 1 => STDOUT, 2 => STDERR], $pipes);
     fclose($pipes[0]);

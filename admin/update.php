@@ -11,6 +11,16 @@
  *  - 各类网络/权限错误给出具体提示。
  */
 require_once __DIR__ . '/_guard.php';
+require_once ROOT_DIR.'/includes/folio-upgrade.php';
+try{
+    $upgrader=new FolioUpgrade(ROOT_DIR);
+}catch(Throwable $problem){
+    $adminPageTitle='系统更新';
+    include __DIR__.'/_header.php';
+    echo '<p role="alert">更新不可用：'.e($problem->getMessage()).' 请确认 data 为实际目录，暂不支持符号链接。</p>';
+    include __DIR__.'/_footer.php';
+    return;
+}
 $adminPageTitle = '系统更新';
 
 $msg = '';
@@ -104,6 +114,8 @@ function qm_ota_run_update($otaRepo, $otaBranch, $otaZipUrl) {
             . '/zip/refs/heads/' . rawurlencode($otaBranch);
     }
 
+    // Do not serialize readers or writers behind a remote download.
+    qm_storage_lock(LOCK_UN);
     $res = qm_ota_http($zipUrl);
     if (!$res['ok']) {
         return '更新包下载失败：' . $res['error']
@@ -159,82 +171,42 @@ function qm_ota_run_update($otaRepo, $otaBranch, $otaZipUrl) {
         return '更新包缺少轻墨核心文件，站点未修改。';
     }
 
-    // 递归覆盖（排除 data/、assets/uploads/、.git）
-    $copied = 0;
-    $failed = 0;
-    $it = new RecursiveIteratorIterator(
-        new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS)
-    );
-    $plan = [];
-    foreach ($it as $file) {
-        if (!$file->isFile()) continue;
-        $rel = substr($file->getPathname(), strlen($base) + 1);
-        $rel = str_replace('\\', '/', $rel);
-        $segs = explode('/', $rel);
-        if (in_array($segs[0] ?? '', ['data', '.git'], true)
-            || (($segs[0] ?? '') === 'assets' && ($segs[1] ?? '') === 'uploads')) {
-            continue;
-        }
-        $dest = ROOT_DIR . '/' . $rel;
-        $backup = $tmpDir . '/backup/' . $rel;
-        $exists = file_exists($dest);
-        if ($exists) {
-            if (!is_dir(dirname($backup))) @mkdir(dirname($backup), 0700, true);
-            if (!is_writable($dest) || !@copy($dest, $backup)) {
-                qm_ota_rmdir($tmpDir);
-                return '无法备份待更新文件，站点未修改。';
-            }
-        }
-        $plan[] = ['source' => $file->getPathname(), 'dest' => $dest, 'backup' => $exists ? $backup : null];
-    }
-    $changed = [];
-    foreach ($plan as $item) {
-        $dest = $item['dest'];
-        if (!is_dir(dirname($dest))) @mkdir(dirname($dest), 0755, true);
-        $changed[] = $item;
-        if (!@copy($item['source'], $dest)) {
-            $rollbackOk = true;
-            foreach (array_reverse($changed) as $old) {
-                $restored = $old['backup'] !== null ? @copy($old['backup'], $old['dest']) : (!file_exists($old['dest']) || @unlink($old['dest']));
-                if (!$restored) $rollbackOk = false;
-                if (function_exists('opcache_invalidate')) @opcache_invalidate($old['dest'], true);
-            }
-            if ($rollbackOk) qm_ota_rmdir($tmpDir);
-            return $rollbackOk ? '更新失败，已恢复原有文件。' : '更新失败，部分文件恢复失败；备份保留于：' . $tmpDir . '/backup';
-        }
-        if (function_exists('opcache_invalidate')) @opcache_invalidate($dest, true);
-        $copied++;
-    }
-    qm_ota_rmdir($tmpDir);
-
+    try{
+        qm_storage_lock(LOCK_EX);
+        $GLOBALS['_qm_data_cache']=[];
+        clearstatcache(true);
+        $copied=(new FolioUpgrade(ROOT_DIR))->install($base);
+    }catch(Throwable $problem){
+        return '更新停止：'.$problem->getMessage().'。请检查下方还原点。';
+    }finally{qm_ota_rmdir($tmpDir);}
+    if(!$copied){$GLOBALS['_qm_ota_msg']='文件已是最新，无需写入。';return '';}
     $cfg = load_config();
     $cfg['ota_last_update'] = time();
     save_config($cfg);
 
-    if ($copied === 0) {
-        return '更新未能写入任何文件，请检查站点根目录（' . ROOT_DIR . '）的写权限。';
-    }
-    $GLOBALS['_qm_ota_msg'] = '更新完成：写入 ' . $copied . ' 个文件'
-        . ($failed > 0 ? '，失败 ' . $failed . ' 个（多为目录无写权限）' : '')
-        . '（data/ 与上传文件已自动跳过）。建议 Ctrl+F5 强刷缓存。';
+    $GLOBALS['_qm_ota_msg']='更新完成，已校验 '.$copied.' 个文件。可从还原点退回。';
     return '';
 }
 
 /* ================= 配置 ================= */
 $otaRepo   = trim((string)get_setting('ota_repo', 'muyi3919/Qingmo'));
-$otaBranch = trim((string)get_setting('ota_branch', 'main'));
+$otaBranch = trim((string)get_setting('ota_branch', 'v3-Beta'));
 $otaZipUrl = trim((string)get_setting('ota_zip_url', ''));
 
 /* ================= 处理动作 ================= */
-if (isset($_GET['action'])) {
+if ($_SERVER['REQUEST_METHOD']==='GET' && isset($_GET['action'])) {
     if (!isset($_GET['token']) || !verify_csrf($_GET['token'] ?? '')) {
         die('安全验证失败');
     }
     $action = $_GET['action'];
+    if(in_array($action,['update','check'],true)){
+        csrf_token();
+        session_write_close();
+    }
 
     if ($action === 'check') {
         if ($otaZipUrl !== '') {
-            $info = '当前使用自定义 zip 直链，无法比对版本；可直接点「立即更新」覆盖站点文件。';
+            $info = '当前使用自定义 zip 直链，安装前会校验包内版本，拒绝降级。';
         } else {
             $parts = qm_ota_repo_parts($otaRepo);
             if ($parts === null) {
@@ -243,7 +215,11 @@ if (isset($_GET['action'])) {
                 // 注意：owner 与 repo 必须分开编码
                 $api = 'https://api.github.com/repos/' . rawurlencode($parts[0]) . '/' . rawurlencode($parts[1])
                     . '/commits/' . rawurlencode($otaBranch);
+                qm_storage_lock(LOCK_UN);
                 $res = qm_ota_http($api);
+                qm_storage_lock(LOCK_EX);
+                $GLOBALS['_qm_data_cache']=[];
+                clearstatcache(true);
                 if (!$res['ok']) {
                     $err = '无法连接 GitHub API：' . e($res['error'])
                         . '（请确认服务器能访问 api.github.com；若网络受限，可在下方改用「自定义更新包直链」）。';
@@ -302,10 +278,15 @@ $lastUpdate = (int)get_setting('ota_last_update', 0);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verify_csrf($_POST['csrf_token'] ?? '')) {
         $err = '安全验证失败，请刷新页面重试。';
+    } elseif(isset($_POST['undo_point'])){
+        try{
+            $count=$upgrader->rollback((string)$_POST['undo_point']);
+            header('Location: index.php?page=update');exit;
+        }catch(Throwable $issue){$err=$issue->getMessage();}
     } else {
         $cfg = load_config();
         $cfg['ota_repo'] = trim($_POST['ota_repo'] ?? 'muyi3919/Qingmo');
-        $cfg['ota_branch'] = trim($_POST['ota_branch'] ?? 'main');
+        $cfg['ota_branch'] = trim($_POST['ota_branch'] ?? 'v3-Beta');
         $cfg['ota_zip_url'] = trim($_POST['ota_zip_url'] ?? '');
         save_config($cfg);
         $otaRepo = $cfg['ota_repo'];
@@ -315,6 +296,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+try{$restorePoint=$upgrader->latest();}catch(Throwable $issue){$restorePoint=null;$err=$issue->getMessage();}
 include __DIR__ . '/_header.php';
 ?>
 
@@ -328,6 +310,15 @@ include __DIR__ . '/_header.php';
     <div class="msg" style="background:#eef6ff;border-color:#9cc5f5;"><?php echo $info; ?></div>
 <?php endif; ?>
 
+<section class="setting-section">
+<h3>程序还原点</h3>
+<?php if($restorePoint):?>
+<form method="post" action="index.php?page=update"><?php csrf_field();?>
+<p><?=e($restorePoint['id'])?> · <?=count($restorePoint['files'])?> 个文件 · <?=$restorePoint['complete']?'更新完成':'待恢复'?></p>
+<p>仅还原程序，不撤销新文章和上传。回退到旧版前请切换至旧版支持的主题。</p>
+<button class="btn" type="submit" name="undo_point" value="<?=e($restorePoint['id'])?>" onclick="return confirm('确认退回上一版程序？')">回滚到此版本</button></form>
+<?php else:?><p>尚无还原点。使用新版更新工具时会在写入前自动备份变动的程序文件。</p><?php endif?>
+</section>
 <table class="admin-table" style="width:70%;margin-bottom:18px;">
     <tr><th style="width:40%;">当前版本</th><td>v<?php echo e($current); ?></td></tr>
     <tr><th>更新源</th><td>
@@ -354,7 +345,7 @@ include __DIR__ . '/_header.php';
     <label>GitHub 仓库（owner/repo）</label>
     <input type="text" name="ota_repo" value="<?php echo e($otaRepo); ?>" placeholder="muyi3919/Qingmo">
     <label>分支</label>
-    <input type="text" name="ota_branch" value="<?php echo e($otaBranch); ?>" placeholder="main">
+    <input type="text" name="ota_branch" value="<?php echo e($otaBranch); ?>" placeholder="v3-Beta">
     <label>自定义更新包直链（可选，填了则忽略上方仓库）</label>
     <input type="text" name="ota_zip_url" value="<?php echo e($otaZipUrl); ?>" placeholder="https://example.com/qingmo-latest.zip">
     <p><input type="submit" value="保存更新源"></p>

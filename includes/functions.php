@@ -6,7 +6,7 @@
 
 if (!defined('QM_BOOT')) {
     define('QM_BOOT', true);
-    define('QM_VERSION', '2.9.4');                // 系统版本号（在线更新比对用）
+    define('QM_VERSION', '3.0.0');                // 系统版本号（在线更新比对用）
     define('ROOT_DIR', dirname(__DIR__));          // 站点根目录
     define('INCLUDES_DIR', __DIR__);               // includes/
     define('DATA_DIR', ROOT_DIR . '/data');
@@ -118,7 +118,7 @@ function apply_filters($hook, $value, ...$args) {
  * 获取当前启用主题名（白名单安全校验，非法则回退 default）
  */
 function get_active_theme() {
-    $theme = get_setting('theme', 'default');
+    $theme = $GLOBALS['qm_preview_theme'] ?? get_setting('theme', 'default');
     return preg_match('/^[a-zA-Z0-9_\-]{1,64}$/', $theme) ? $theme : 'default';
 }
 
@@ -285,17 +285,64 @@ function load_active_plugins() {
     }
 }
 
-// 所有数据访问共用独立锁：锁覆盖读取、修改、写入，避免并发覆盖。
+// 只读入口可并行。写请求保留读改写事务。
 // 锁文件不能随数据替换；进程退出时自动释放。
 if (!is_dir(DATA_DIR) && !@mkdir(DATA_DIR, 0755, true) && !is_dir(DATA_DIR)) {
     http_response_code(503);
     exit('无法创建数据目录，请检查权限。');
 }
 $GLOBALS['_qm_storage_lock'] = @fopen(DATA_DIR . '/.storage.lock', 'c');
-if (!$GLOBALS['_qm_storage_lock'] || !flock($GLOBALS['_qm_storage_lock'], LOCK_EX)) {
-    http_response_code(503);
-    exit('数据存储暂时不可用，请稍后重试。');
+function qm_storage_lock($mode) {
+    if (!$GLOBALS['_qm_storage_lock'] || !flock($GLOBALS['_qm_storage_lock'], $mode)) {
+        http_response_code(503);
+        exit('数据存储暂时不可用，请稍后重试。');
+    }
+    $GLOBALS['_qm_lock_mode'] = $mode;
 }
+
+// Bound the number of lock files. Never acquire the site lock inside this callback.
+function qm_resource_lock(string $kind, string $key, callable $work) {
+    $bucket=substr(hash('sha256',$key),0,2);
+    $lock=fopen(DATA_DIR.'/.qm-'.$kind.'-'.$bucket.'.lock','c');
+    if (!$lock || !flock($lock,LOCK_EX)) throw new RuntimeException('无法锁定数据文件');
+    try {
+        clearstatcache(true);
+        return $work();
+    } finally {
+        fclose($lock);
+    }
+}
+
+// A parallel reader may repopulate OPcache after a writer's atomic rename.
+function qm_invalidate_opcode(string $file): void {
+    if (function_exists('opcache_invalidate')) @opcache_invalidate($file, true);
+}
+
+function qm_include_data(string $file) {
+    if (($GLOBALS['_qm_lock_mode'] ?? null) === LOCK_EX) qm_invalidate_opcode($file);
+    return include $file;
+}
+
+function qm_forget_file(string $file): void {
+    qm_invalidate_opcode($file);
+    unset($GLOBALS['_qm_data_cache'][realpath($file) ?: $file],$GLOBALS['_qm_data_cache'][$file]);
+}
+
+function qm_with_write_lock(callable $write) {
+    if (($GLOBALS['_qm_lock_mode'] ?? null) === LOCK_EX) return $write();
+    qm_storage_lock(LOCK_EX);
+    try {
+        // 等待锁期间文件可能已被其他请求替换。
+        clearstatcache(true);
+        $GLOBALS['_qm_data_cache'] = [];
+        return $write();
+    } finally {
+        qm_storage_lock(LOCK_UN);
+    }
+}
+
+if (!defined('QM_PUBLIC_READ') || !QM_PUBLIC_READ) qm_storage_lock(LOCK_EX);
+require_once __DIR__ . '/post-index.php';
 // 在入口 require functions 后统一加载插件
 load_active_plugins();
 
@@ -303,11 +350,15 @@ load_active_plugins();
  * 重算某篇文章的已审核评论数并写回
  */
 function recount_comment_count($post_id) {
-    $post = load_post($post_id);
-    if (!$post) return;
     $approved = array_filter(load_comments($post_id), function ($c) { return (int)($c['status'] ?? 0) === 1; });
-    $post['comment_count'] = count($approved);
-    save_post($post_id, $post);
+    qm_resource_lock('post',(string)(int)$post_id,static function() use ($post_id,$approved){
+        $file=POSTS_DIR.'/'.(int)$post_id.'.php';
+        qm_forget_file($file);
+        $post=load_post($post_id);
+        if(!$post)return;
+        $post['comment_count']=count($approved);
+        save_data($file,$post);
+    });
 }
 
 /**
@@ -322,7 +373,7 @@ function site_base_url() {
     $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
     $dir = '';
     if ($script !== '') {
-        $dir = substr($script, -1) === '/' ? rtrim($script, '/') : dirname($script);
+        $dir = substr($script, -1) === '/' ? rtrim($script, '/') : str_replace('\\', '/', dirname($script));
         foreach (['/admin', '/plugins'] as $seg) {
             $pos = strpos($dir . '/', $seg . '/');
             if ($pos !== false) $dir = substr($dir, 0, $pos);
@@ -391,9 +442,29 @@ function load_data($file, $default = []) {
     if (array_key_exists($key, $GLOBALS['_qm_data_cache'])) {
         return $GLOBALS['_qm_data_cache'][$key];
     }
-    $data = file_exists($file) ? (include $file) : $default;
+    // save_data publishes complete files by atomic rename. Readers see the old
+    // or new file without waiting for an unrelated admin transaction.
+    $data=$default;
+    if (is_file($file)) {
+        $data=@qm_include_data($file);
+        if ($data===false) {
+            clearstatcache(true, $file);
+            if (!is_file($file)) $data=$default;
+        }
+    }
     $GLOBALS['_qm_data_cache'][$key] = $data;
     return $data;
+}
+
+// On Windows an open reader can briefly prevent replacement. Never unlink the target.
+function qm_publish_data_file(string $tmp, string $file): bool {
+    if (@rename($tmp, $file)) return true;
+    if (PHP_OS_FAMILY !== 'Windows') return false;
+    foreach ([1000, 2000, 4000, 8000, 16000, 32000] as $delay) {
+        usleep($delay);
+        if (@rename($tmp, $file)) return true;
+    }
+    return false;
 }
 
 /**
@@ -407,10 +478,10 @@ function save_data($file, $data) {
     $content = "<?php\n// 数据文件，由系统自动生成\nreturn " . var_export($data, true) . ";\n";
     $tmp = @tempnam($dir, '.qm-');
     $ok = $tmp !== false && @file_put_contents($tmp, $content) === strlen($content)
-        && @rename($tmp, $file);
+        && qm_publish_data_file($tmp, $file);
     if ($tmp !== false && file_exists($tmp)) @unlink($tmp);
     if ($ok) {
-        if (function_exists('opcache_invalidate')) @opcache_invalidate($file, true);
+        qm_invalidate_opcode($file);
         $key = realpath($file) !== false ? realpath($file) : $file;
         $GLOBALS['_qm_data_cache'][$key] = $data;
     }
@@ -426,7 +497,9 @@ function save_data($file, $data) {
  */
 function next_post_id() {
     $file = DATA_DIR . '/counter.php';
-    $id = load_data($file, 0) + 1;
+    $id = (int)load_data($file, 0) + 1;
+    // 导入或手动填充文章后，旧计数器可能落后。
+    while (file_exists(POSTS_DIR . '/' . $id . '.php')) ++$id;
     save_data($file, $id);
     return $id;
 }
@@ -456,6 +529,14 @@ function load_posts($filter = []) {
 /**
  * 加载单篇文章
  */
+function qm_feed_images(string $html, string $base): string {
+    return preg_replace_callback(
+        '~(<img\b[^>]*?\ssrc\s*=\s*["\x27])(assets/uploads/)~i',
+        static fn($m) => $m[1] . e(rtrim($base, '/')) . '/' . $m[2],
+        $html
+    ) ?? $html;
+}
+
 function load_post($id) {
     $file = POSTS_DIR . '/' . (int)$id . '.php';
     return load_data($file, null);
@@ -485,15 +566,45 @@ function save_post($id, $data) {
         $data['category_id'] = qm_default_category_id();
     }
     $file = POSTS_DIR . '/' . (int)$id . '.php';
-    return save_data($file, $data);
+    $index = ($GLOBALS['_qm_lock_mode'] ?? null) === LOCK_EX ? qm_read_post_index() : null;
+    $patch = qm_prepare_search_patch((int)$id, $data);
+    qm_drop_post_index();
+    $saved = qm_resource_lock('post',(string)(int)$id,static function() use ($file,$data){
+        // Only an explicit count change should override concurrent views.
+        $original = $GLOBALS['_qm_data_cache'][realpath($file) ?: $file] ?? null;
+        $changeViews = isset($data['view_count']) &&
+            (!is_array($original) || (int)$data['view_count'] !== (int)($original['view_count'] ?? 0));
+        qm_forget_file($file);
+        $latest=load_data($file,null);
+        if(!$changeViews && isset($latest['view_count']))$data['view_count']=$latest['view_count'];
+        return save_data($file,$data);
+    });
+    if ($saved) {
+        qm_patch_post_index($index, (int)$id, $data);
+        qm_publish_search_patch($patch);
+    } elseif ($patch !== null) @unlink($patch);
+    return $saved;
 }
 
 /**
  * 删除文章
  */
 function delete_post($id) {
+    $index = ($GLOBALS['_qm_lock_mode'] ?? null) === LOCK_EX ? qm_read_post_index() : null;
+    $patch = qm_prepare_search_patch((int)$id, null);
+    qm_drop_post_index();
+    clearstatcache();
+
     $file = POSTS_DIR . '/' . (int)$id . '.php';
-    if (file_exists($file)) unlink($file);
+    qm_resource_lock('post',(string)(int)$id,static function() use ($file){
+        qm_forget_file($file);
+        if (file_exists($file) && !unlink($file)) throw new RuntimeException('文章删除失败');
+    });
+    qm_patch_post_index($index, (int)$id, null);
+    qm_publish_search_patch($patch);
+    foreach(array_merge([DATA_DIR.'/folio-history-'.(int)$id.'.php'],glob(DATA_DIR.'/folio-drafts-*-'.(int)$id.'.php')?:[]) as $related){
+        if(is_file($related)&&!unlink($related))throw new RuntimeException('清理文章历史失败');
+    }
     // 删除相关评论
     $comments = load_comments();
     $comments = array_filter($comments, function($c) use ($id) {
@@ -699,7 +810,7 @@ function slugify($str) {
  * 统计分类文章数
  */
 function count_category_posts($cat_id) {
-    $posts = load_posts(['status' => 1]);
+    $posts = qm_public_index();
     $count = 0;
     foreach ($posts as $p) {
         if (($p['category_id'] ?? 0) == $cat_id) $count++;
@@ -712,8 +823,13 @@ function count_category_posts($cat_id) {
  */
 function refresh_all_categories() {
     $cats = load_categories();
+    $counts = [];
+    foreach (qm_public_index() as $row) {
+        $id = (int)($row['category_id'] ?? 0);
+        $counts[$id] = ($counts[$id] ?? 0) + 1;
+    }
     foreach ($cats as &$cat) {
-        $cat['post_count'] = count_category_posts($cat['id']);
+        $cat['post_count'] = $counts[(int)$cat['id']] ?? 0;
     }
     save_categories($cats);
 }
@@ -759,7 +875,7 @@ function load_posts_by_tag($tag_slug) {
  * 获取所有标签
  */
 function load_all_tags() {
-    $posts = load_posts();
+    $posts = qm_public_index();
     $tags = [];
     foreach ($posts as $p) {
         foreach ($p['tags'] ?? [] as $tag) {
@@ -917,6 +1033,8 @@ function qm_is_safe_url($url) {
     if (preg_match('#^[a-z][a-z0-9+.\-]*:#i', $url)) {
         return in_array(strtolower(parse_url($url, PHP_URL_SCHEME)), ['http', 'https', 'mailto'], true);
     }
+    // Imported uploads stay relative so subdirectory installations work.
+    if (preg_match('~^assets/uploads/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.(?:jpe?g|png|gif|webp)$~iD',$url)) return true;
     // 无协议（相对路径 / 站内地址）允许，但开头不能是反斜杠/控制字符
     return !preg_match('#^(\\\\|[^/])#', $url) || strpos($url, '/') === 0;
 }
@@ -1457,18 +1575,14 @@ function qm_render_post_item_html($post) {
         $h .= '</div>' . "\n";
     }
     $h .= '</div>' . "\n";
-    return $h;
+    return function_exists('qm_view')?qm_view('post-card',$h,['post'=>$post]):$h;
 }
 
 /**
  * 渲染某一页的文章列表（含分页条），返回 [total, html]
  */
-function qm_render_posts_list_page($page, $pageNum, $perPage = 0) {
-    if ($perPage <= 0) $perPage = (int)get_setting('posts_per_page', 10);
-    $posts = load_posts(['status' => 1]);
-    $total = count($posts);
-    $pg = paginate($total, max(1, $pageNum), $perPage);
-    $slice = array_slice($posts, $pg['offset'], $pg['perPage']);
+function qm_render_posts_list_page($page, $pageNum, $perPage = 0, $window = null) {
+    [$slice, $pg, $total] = $window ?? qm_post_window($pageNum, $perPage);
     $html = '';
     foreach ($slice as $post) $html .= qm_render_post_item_html($post);
     if (function_exists('pagination_html')) {
@@ -1481,18 +1595,7 @@ function qm_render_posts_list_page($page, $pageNum, $perPage = 0) {
  * 归档用：按发布时间新→旧取全部已发布文章（忽略置顶等 qm_posts_list 重排）
  */
 function qm_load_posts_chronological() {
-    $posts = [];
-    if (is_dir(POSTS_DIR)) {
-        foreach (glob(POSTS_DIR . '/*.php') as $file) {
-            $p = load_data($file);
-            if (!is_array($p) || ($p['status'] ?? 0) != 1) continue;
-            $posts[] = $p;
-        }
-    }
-    usort($posts, function ($a, $b) {
-        return ($b['created_at'] ?? 0) <=> ($a['created_at'] ?? 0);
-    });
-    return $posts;
+    return qm_public_index();
 }
 
 /**

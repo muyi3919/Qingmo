@@ -17,6 +17,13 @@ function qm_stats_data() {
     ]);
 }
 
+function qm_stats_transaction(callable $write) {
+    return qm_resource_lock('stats','site',static function() use ($write){
+        qm_forget_file(DATA_DIR.'/plugin_qingmo_stats.php');
+        return $write();
+    });
+}
+
 function qm_stats_save($data) {
     return save_data(DATA_DIR . '/plugin_qingmo_stats.php', $data);
 }
@@ -43,6 +50,10 @@ function qm_stats_track() {
     $page = (string)($_GET['page'] ?? 'home');
     if (!in_array($page, ['home', 'archive', 'post', 'category', 'tag', 'date', 'links', 'about', 'guestbook', 'search'], true)) return;
 
+    qm_stats_transaction(fn() => qm_stats_record($ua, $page));
+}
+
+function qm_stats_record($ua, $page) {
     $data = qm_stats_data();
     if ($data['salt'] === '') {
         $data['salt'] = bin2hex(random_bytes(8));

@@ -70,10 +70,10 @@ $totalPages = max(1, (int)ceil($totalComments / $perPage));
 $page = min($totalPages, max(1, (int)($_GET['p'] ?? 1)));
 $comments = array_slice($comments, ($page - 1) * $perPage, $perPage);
 
-$posts = load_posts();
 $postTitles = [];
-foreach ($posts as $p) {
-    $postTitles[$p['id']] = $p['title'];
+foreach (array_unique(array_column($comments, 'post_id')) as $postId) {
+    $p = load_post((int)$postId);
+    if ($p) $postTitles[$postId] = $p['title'];
 }
 $token = csrf_token();
 $filterQuery = ($status === null ? '' : '&status=' . $status) . '&p=' . $page;

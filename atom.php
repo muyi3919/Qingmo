@@ -4,6 +4,7 @@
  * 地址：/atom.php
  * 命名空间 https://validator.w3.org/feed/docs/atom.html
  */
+define('QM_PUBLIC_READ',true);
 require_once __DIR__ . '/includes/functions.php';
 
 function qm_atom_esc($s) {
@@ -14,10 +15,7 @@ function qm_atom_cdata($s) {
     return str_replace(']]>', ']]]]><![CDATA[>', (string)$s);
 }
 
-$posts = load_posts(['status' => 1]);
-// Feed 必须严格按发布时间倒序（同 rss.php：置顶排序不能带进 feed）
-usort($posts, function ($a, $b) { return (int)($b['created_at'] ?? 0) <=> (int)($a['created_at'] ?? 0); });
-$posts = array_slice($posts, 0, 20);
+[$posts] = qm_post_window(1,20,[],null,true);
 $config = load_config();
 $siteTitle = $config['site_title'] ?? '我的轻墨博客';
 $siteDesc  = $config['site_description'] ?? '';
@@ -82,7 +80,7 @@ echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
         <?php endforeach; ?>
         <summary type="html"><![CDATA[<?php echo qm_atom_cdata('<p>' . $excerpt . '</p>'); ?>]]></summary>
         <?php if ($contentFull !== ''): ?>
-        <content type="html"><![CDATA[<?php echo qm_atom_cdata($contentFull); ?>]]></content>
+        <content type="html"><![CDATA[<?php echo qm_atom_cdata(qm_feed_images($contentFull, $siteUrl)); ?>]]></content>
         <?php endif; ?>
     </entry>
     <?php endforeach; ?>

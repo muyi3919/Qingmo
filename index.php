@@ -1,6 +1,19 @@
 <?php
+define('QM_PUBLIC_READ', in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET','HEAD'], true));
+foreach(['page','q','slug','act','route','date'] as $field){
+    if(isset($_GET[$field])&&!is_string($_GET[$field])){
+        http_response_code(400);exit('请求参数格式错误');
+    }
+}
 require_once 'includes/functions.php';
 qm_session_start();
+if (QM_PUBLIC_READ && session_status() === PHP_SESSION_ACTIVE) {
+    csrf_token();
+    $flash = $_SESSION['flash_msg'] ?? null;
+    if (in_array($_GET['page'] ?? '', ['post','guestbook'], true)) unset($_SESSION['flash_msg']);
+    session_write_close();
+    if (isset($flash)) $_SESSION['flash_msg'] = $flash;
+}
 
 // 未安装时自动跳转
 if (!file_exists(DATA_DIR . '/config.php') && basename($_SERVER['PHP_SELF']) !== 'install.php') {
@@ -9,6 +22,8 @@ if (!file_exists(DATA_DIR . '/config.php') && basename($_SERVER['PHP_SELF']) !==
 }
 
 $page = $_GET['page'] ?? 'home';
+require_once __DIR__.'/includes/folio.php';
+qm_boot_theme();
 
 // ===== 免刷新 AJAX 接口（新评论 / 新文章，返回 JSON）=====
 if ($page === 'ajax') {
@@ -46,39 +61,45 @@ if ($page === 'ajax') {
     exit;
 }
 
+if (isset(F_TYPES[$page])) { f_route($page); exit; }
 switch ($page) {
     case 'home':
     case 'archive':
         // 首页/文章列表
         $perPage = (int)get_setting('posts_per_page', 10);
         $p = (int)($_GET['page_num'] ?? 1);
-        $posts = load_posts(['status' => 1]);
-        $total = count($posts);
-        $pg = paginate($total, $p, $perPage);
-        $posts = array_slice($posts, $pg['offset'], $pg['perPage']);
-        
+        if ($page === 'home') {
+            $window = qm_post_window($p, $perPage);
+            [$posts, $pg, $total] = $window;
+        }
         $pageTitle = $page === 'archive' ? '文章归档' : '首页';
         include 'includes/header.php';
         
+        ob_start();
         echo '<div class="post-list" id="qmPostList" data-page="' . e($page) . '" data-num="' . $p . '">';
         echo '<div id="qmPostListInner">';
         if ($page === 'archive') {
             // 归档：按日期分组（x月x日 + 年份），纯时间新→旧，忽略置顶
             echo '<h2>文章归档</h2>';
-            echo qm_render_archive_groups_html()['html'];
+            echo qm_view('archive',qm_render_archive_groups_html()['html'],['items'=>qm_load_posts_chronological()]);
         } else {
-            echo qm_render_posts_list_page($page, $p, $perPage)['html'];
+            echo qm_view('post-list',qm_render_posts_list_page($page, $p, $perPage, $window)['html'],['items'=>$posts,'pagination'=>$pg]);
         }
         echo '</div>';
         echo '</div>';
         
+        $articles=ob_get_clean();
+        $homeSettings=folio();
+        if($page==='home' && $p===1 && $homeSettings['layout']) f_home($homeSettings,$articles);
+        else echo $articles;
         include 'includes/footer.php';
         break;
 
     case 'post':
         // 文章详情
         $id = (int)($_GET['id'] ?? 0);
-        $post = load_post($id);
+        $post = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET'
+            ? qm_count_post_view($id) : load_post($id);
         if (!$post || ($post['status'] ?? 0) != 1) {
             http_response_code(404);
             $pageTitle = '文章不存在';
@@ -88,12 +109,6 @@ switch ($page) {
             exit;
         }
 
-        // 更新阅读数（仅 GET 正常浏览计一次）
-        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
-            $post['view_count'] = ($post['view_count'] ?? 0) + 1;
-            save_post($id, $post);
-        }
-        
         $tags = get_post_tags($id);
         $cats = load_categories();
         $catMap = array_column($cats, 'name', 'id');
@@ -156,6 +171,8 @@ switch ($page) {
                     // 重算已审核评论数，保证前后台计数一致
                     $post = load_post($id);
                     recount_comment_count($id);
+                    // 数据已落盘，不让 SMTP 等待阻塞其他请求。
+                    qm_storage_lock(LOCK_UN);
                     // 管理员邮件通知（后台开启时）
                     qm_notify_new_comment($newComment, $post);
                     // @提及提醒：给评论中 @ 到的历史评论者发邮件
@@ -185,6 +202,7 @@ switch ($page) {
         include 'includes/header.php';
         ?>
         <div class="post-content">
+            <?php f_chapter_nav($id);do_action("qm_before_article",$post);ob_start(); ?>
             <h1><?php echo e($post['title']); ?></h1>
             <div class="post-meta">
                 作者：<?php echo e(qm_author_display_name($post)); ?> | 
@@ -204,7 +222,9 @@ switch ($page) {
                 <?php endforeach; ?>
             </div>
             <?php endif; ?>
-            <?php echo render_post_footer($post); ?>
+            <?php echo qm_view('article',ob_get_clean(),['post'=>$post,'tags'=>$tags]);
+            do_action('qm_after_article',$post);
+            echo render_post_footer($post); ?>
         </div>
         
         <div class="comment-list">
@@ -299,6 +319,7 @@ switch ($page) {
                 emotionToggle.addEventListener('click', function () {
                     var hidden = emotionPanel.style.display === 'none';
                     emotionPanel.style.display = hidden ? '' : 'none';
+                    if (hidden) qmLoadStickers(emotionPanel);
                     emotionToggle.setAttribute('aria-expanded', hidden ? 'true' : 'false');
                 });
                 // 表情包：text 直接插入；sticker 插入 :code:（展示时替换为图片）
@@ -331,6 +352,7 @@ switch ($page) {
                             });
                             emotionPages.forEach(function (p) {
                                 p.style.display = p.getAttribute('data-group') === g ? 'flex' : 'none';
+                                if (p.style.display === 'flex') qmLoadStickers(p);
                             });
                         });
                     });
@@ -429,6 +451,7 @@ switch ($page) {
                     header('Location: index.php?page=guestbook');
                     exit;
                 }
+                qm_storage_lock(LOCK_UN);
                 qm_notify_new_message($newMessage);
                 // 回复提醒：点“回复”时给被回复的留言者发邮件（待审核时函数内拦截，审核通过后补发）
                 qm_notify_message_reply($newMessage);
@@ -543,6 +566,7 @@ switch ($page) {
                 toggle.addEventListener('click', function () {
                     var hidden = panel.style.display === 'none';
                     panel.style.display = hidden ? '' : 'none';
+                    if (hidden) qmLoadStickers(panel);
                     toggle.setAttribute('aria-expanded', hidden ? 'true' : 'false');
                 });
                 panel.addEventListener('click', function (e) {
@@ -573,6 +597,7 @@ switch ($page) {
                             });
                             pages.forEach(function (p) {
                                 p.style.display = p.getAttribute('data-group') === g ? 'flex' : 'none';
+                                if (p.style.display === 'flex') qmLoadStickers(p);
                             });
                         });
                     });
@@ -603,11 +628,8 @@ switch ($page) {
         
         $perPage = (int)get_setting('posts_per_page', 10);
         $p = (int)($_GET['page_num'] ?? 1);
-        $posts = load_posts(['status' => 1, 'category_id' => $id]);
-        $total = count($posts);
-        $pg = paginate($total, $p, $perPage);
-        $posts = array_slice($posts, $pg['offset'], $pg['perPage']);
-        
+        [$posts,$pg,$total] = qm_post_window($p,$perPage,['category_id'=>$id]);
+
         $pageTitle = '分类：' . $cat['name'];
         include 'includes/header.php';
         
@@ -647,11 +669,11 @@ switch ($page) {
         
         $perPage = (int)get_setting('posts_per_page', 10);
         $p = (int)($_GET['page_num'] ?? 1);
-        $posts = load_posts_by_tag($slug);
-        $total = count($posts);
-        $pg = paginate($total, $p, $perPage);
-        $posts = array_slice($posts, $pg['offset'], $pg['perPage']);
-        
+        [$posts,$pg,$total] = qm_post_window($p,$perPage,[],static function ($row) use ($slug) {
+            foreach ($row['tags']??[] as $tagName) if (slugify($tagName)===$slug) return true;
+            return false;
+        });
+
         $pageTitle = '标签：' . $tag['name'];
         include 'includes/header.php';
         
@@ -732,16 +754,11 @@ switch ($page) {
         }
         $dEnd = $dStart + 86400;
 
-        $datePosts = array_values(array_filter(load_posts(['status' => 1]), function ($pp) use ($dStart, $dEnd) {
-            $ts = (int)($pp['created_at'] ?? 0);
+        $p=(int)($_GET['page_num']??1);
+        [$datePosts,$pg,$total] = qm_post_window($p,0,[],static function ($row) use ($dStart,$dEnd) {
+            $ts=(int)($row['created_at']??0);
             return $ts >= $dStart && $ts < $dEnd;
-        }));
-        $total = count($datePosts);
-
-        $perPage = (int)get_setting('posts_per_page', 10);
-        $p = (int)($_GET['page_num'] ?? 1);
-        $pg = paginate($total, $p, $perPage);
-        $datePosts = array_slice($datePosts, $pg['offset'], $pg['perPage']);
+        });
 
         $pageTitle = '归档：' . $rawDate;
         include 'includes/header.php';
@@ -792,8 +809,16 @@ switch ($page) {
         if (empty($keyword)) {
             echo '<p>请输入搜索关键词。</p>';
         } else {
-            $results = search_posts($keyword);
-            $total = count($results);
+            $p=max(1,(int)($_GET['page_num']??1));
+            if (qm_has_full_filters()) {
+                $results=search_posts($keyword);
+                $total=count($results);
+                $pg=paginate($total,$p,max(1,(int)get_setting('posts_per_page',10)));
+                $results=array_slice($results,$pg['offset'],$pg['perPage']);
+            } else {
+                $matchIds=qm_search_ids($keyword);
+                [$results,$pg,$total]=qm_post_window($p,0,[],fn($r)=>isset($matchIds[$r['id']]));
+            }
 
             if ($total == 0) {
                 echo '<p>没有找到相关文章。</p>';
@@ -817,6 +842,7 @@ switch ($page) {
                         </div>
                     </div>
                 <?php endforeach;
+                echo pagination_html($pg,'index.php?page=search&q='.rawurlencode($keyword));
                 echo '</div>';
             }
         }

@@ -1,0 +1,103 @@
+/* 松间 / Folio — typography and layouts for Qingmo */
+:root{--paper:#f8f8f2;--panel:#fffefa;--ink:#1c3932;--green:#22644d;--faded:#63756d;--line:#d6ddd4;--seal:#ae4938;--mist:#e8eee6;--serif:"Songti SC","STSong","SimSun",serif}
+:root[data-theme=dark]{--paper:#14201c;--panel:#1b2c26;--ink:#ebeddf;--green:#aedcc2;--faded:#b1c2b8;--line:#344940;--seal:#fa9a80;--mist:#23392f;color-scheme:dark}
+*{box-sizing:border-box}
+body.theme-folio{margin:0;background:var(--paper);color:var(--ink);font:15px/1.92 "Segoe UI","Microsoft YaHei",sans-serif}
+.theme-folio a{color:var(--green);text-decoration:none;transition:color .18s}
+.theme-folio a:hover{color:var(--seal)}
+.theme-folio h1,.theme-folio h2,.theme-folio h3{font-family:var(--serif);line-height:1.45;letter-spacing:.035em;margin:0 0 14px}
+.theme-folio h2{font-size:25px}.theme-folio h3{font-size:19px}
+.theme-folio p{margin:8px 0 18px}
+.container{width:min(1120px,90%);margin:auto;display:grid;grid-template-columns:minmax(0,1fr) 235px;column-gap:6%}
+.header,.footer,.clear{grid-column:1/-1}
+.header{display:flex;gap:28px;align-items:center;border-bottom:1px solid var(--line);min-height:95px;margin-bottom:38px}
+.header .desc{display:none}
+.header .site-title{font-size:23px;margin:0;white-space:nowrap}
+.header .site-title a{color:var(--ink);display:flex;gap:11px;align-items:center}
+.site-title a:before{content:"";width:29px;height:31px;background:var(--green);clip-path:polygon(0 98%,28% 60%,11% 66%,37% 36%,23% 39%,50% 0,78% 39%,62% 36%,88% 66%,71% 60%,100% 98%,55% 82%,55% 100%,45% 100%,45% 82%)}
+.theme-folio .header .nav.qm-cats{margin-left:auto;gap:8px}
+.theme-folio .qm-cats>a,.theme-folio .qm-drop summary{color:var(--ink);font-size:14px;padding:7px 10px}
+.theme-folio .qm-drop[open] summary,.theme-folio .qm-drop summary:hover{background:var(--mist)}
+.theme-folio .qm-drop>div{background:var(--panel);border-color:var(--line)}
+.theme-folio .header .nav .qm-drop a{color:var(--ink)}
+.theme-folio .header .nav .qm-drop a:is(:hover,:focus){background:var(--mist);color:var(--green)}
+.theme-folio .search-box{display:flex;align-items:center;border-bottom:1px solid var(--line);gap:5px}
+.theme-folio :is(input,textarea,button,select){font:inherit;color:inherit}
+.theme-folio :is(input,textarea,select){max-width:100%;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:9px}
+.theme-folio :is(button,input[type=submit],.btn){border-radius:7px;border:0;background:var(--green);color:var(--paper);padding:8px 15px;cursor:pointer}
+.theme-folio .search-box input,.theme-folio .search-box button,.theme-folio .theme-toggle{background:none;color:var(--faded);border:0;padding:5px;font-size:13px}
+.theme-folio .search-box input{width:120px}
+.theme-folio .theme-toggle{font-size:0}.theme-toggle:after{content:"◐";font-size:20px;vertical-align:middle}
+.main,.sidebar,.main>*{min-width:0;overflow-wrap:anywhere}
+.main:has(.folio-home:is(.gallery,.portfolio)){grid-column:1/-1}
+.theme-folio .sidebar .box{margin-bottom:30px;padding-top:18px;border-top:1px solid var(--line)}
+.sidebar ul{padding:0;list-style:none}.sidebar li{margin-bottom:10px;font-size:14px}
+.theme-folio .fc{margin:0 0 20px;padding:20px 0;border:0;border-radius:0}
+.theme-folio .folio-home>section{margin:0 0 38px;min-width:0}
+.theme-folio .folio-home>section:not(.block-profile){border-top:1px solid var(--line);padding:23px 0 0}
+.theme-folio .folio-home>section>h2{font-size:22px;display:flex;align-items:center;gap:12px}
+.folio-home>section>h2:before{content:"";height:15px;width:4px;background:var(--seal)}
+.theme-folio .folio-home .block-profile .fc{font:17px/2 var(--serif);color:var(--faded);margin:0;padding:30px 0;text-align:left}
+.theme-folio .block-profile .fc:before{content:"PERSONAL   JOURNAL";display:block;font:600 11px/1.4 Georgia,serif;letter-spacing:.26em;color:var(--seal);margin-bottom:26px}
+.theme-folio .portfolio .block-profile .fc:before{content:"SELECTED   WORKS"}
+.theme-folio .portfolio.journal .block-profile .fc:before{content:"FOLIO   /   JOURNAL"}
+.theme-folio .folio-home .block-profile h2{color:var(--ink);font-size:clamp(32px,3.6vw,52px);letter-spacing:.035em;line-height:1.32;margin-bottom:18px}
+.theme-folio .block-profile h2:after{content:"";display:inline-block;width:9px;height:9px;margin-left:9px;background:var(--seal);vertical-align:baseline}
+.theme-folio .folio-home .block-albums .fc{background:transparent;padding:0;display:flex;flex-direction:column;gap:5px}
+.theme-folio .block-albums .fc h2{font-size:18px;margin:9px 0 0}
+.theme-folio .block-albums .fc p{color:var(--faded);font-size:13px;margin:0}
+.theme-folio .block-albums .fpics{order:-1}
+.theme-folio .fpics a{display:block;overflow:hidden;border-radius:6px}
+.theme-folio .fpics img{display:block;transition:transform .4s}
+.theme-folio .fpics a:hover img{transform:scale(1.025)}
+.theme-folio .folio-home .block-projects .fc{background:var(--mist);padding:26px 30px;border-radius:6px;margin:0}
+.theme-folio .block-projects h2 a:after{content:" ↗";font:16px sans-serif}
+.theme-folio .block-projects .fc p{margin-bottom:0}
+.theme-folio .story-link{padding:16px 0;border-color:var(--line);font:600 18px/1.6 var(--serif)}
+.theme-folio .story-link time,.post-meta,.tag-list,.theme-folio small{font:13px/1.9 "Segoe UI",sans-serif;color:var(--faded)}
+.theme-folio .block-moments .fc,.theme-folio .block-books .fc{padding:20px;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.theme-folio .block-books .fc h2{font-size:21px}.theme-folio .block-books ol{font-size:14px}
+.theme-folio .block-moments h3{font:14px Georgia;color:var(--faded)}
+.post-item{padding:22px 0 28px;border-bottom:1px solid var(--line)}
+.post-summary{margin:15px 0}.theme-folio .post-content,.theme-folio .fc{font-size:16px;line-height:2}
+.post-content h1{font-size:clamp(26px,3vw,39px)}
+.post-content .post-meta{margin:12px 0 25px}
+.main img,.sidebar img{max-width:100%;height:auto}
+.main pre,.main table{overflow:auto;display:block;max-width:100%}
+.main pre{padding:18px;background:var(--mist);border-radius:8px}
+.main blockquote{border-left:3px solid var(--green);margin:20px 0;padding:5px 22px;background:var(--mist)}
+.main :is(th,td){padding:6px 14px;border:1px solid var(--line)}
+.main .comment-form,.comments{margin-top:32px;border-top:1px solid var(--line);padding-top:24px}
+.comment-form label,.comment-form textarea{display:block}.comment-form textarea{width:100%;min-height:110px}
+.comment-item{margin-top:15px;padding:15px;border-left:1px solid var(--line)}
+.comment-avatar img,.avatar{width:36px;height:36px;border-radius:50%}
+.theme-folio .pagination{display:flex;gap:14px;margin:25px 0;flex-wrap:wrap}
+.footer{border-top:1px solid var(--line);color:var(--faded);margin:45px 0 0;padding:25px 0 40px;font-size:13px}
+@media(min-width:901px){
+ .theme-folio .folio-home.blend{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:32px}
+ .theme-folio .blend>section{grid-column:1/-1}
+ .theme-folio .blend:has(>.block-profile:first-child+.block-albums)>.block-profile{grid-column:1/6;align-self:center}
+ .theme-folio .blend>.block-profile:first-child+.block-albums{grid-column:6/-1;padding:0;border:0}
+ .theme-folio .blend>.block-profile:first-child+.block-albums>h2{display:none}
+ .theme-folio .blend>.block-profile:first-child+.block-albums .fc:first-of-type img{aspect-ratio:1.92;object-fit:cover}
+ .theme-folio .blend:has(>.block-projects+.block-posts)>.block-projects{grid-column:1/6;display:block}
+ .theme-folio .blend>.block-projects+.block-posts{grid-column:6/-1}
+ .theme-folio .blend .block-projects .fc+.fc{margin-top:15px}
+}
+@media(max-width:900px){
+ .container{display:block}.sidebar{margin-top:45px}
+ .header{flex-wrap:wrap;padding:21px 0;gap:10px;min-height:0;margin-bottom:22px}
+ .theme-folio .header .nav.qm-cats{order:3;width:100%;margin:0;gap:2px}
+ .search-box{margin-left:auto}.theme-folio .search-box input{width:83px}
+ .theme-folio .header .site-title{font-size:20px;white-space:normal}
+ .theme-folio .folio-home .block-profile .fc{padding:14px 0}
+ .theme-folio .folio-home .block-albums .fc:first-of-type img{aspect-ratio:1.8}
+ .theme-folio .folio-home>section{margin-bottom:22px}
+ .theme-folio .story-link{font-size:16px}
+ .theme-folio .header .theme-toggle{margin-left:auto}
+}
+@media(prefers-reduced-motion:reduce){.theme-folio *{transition:none!important}}
+.theme-folio .header button.theme-toggle{line-height:1;width:34px;height:34px;border:1px solid var(--line);border-radius:50%;background:transparent;color:var(--green);padding:0}
+.theme-folio .header button.theme-toggle:hover{background:var(--mist)}
+.theme-folio .block-profile .fc{text-wrap:pretty}
+@media(max-width:760px){.theme-folio .folio-home.blend.gallery .block-albums .fc:first-of-type img{aspect-ratio:1.7}}

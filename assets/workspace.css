@@ -1,0 +1,54 @@
+#openJump{margin:3px 16px 0;display:flex;align-items:center;justify-content:space-between;background:#fff9;color:#60726a;border:1px solid var(--line);border-radius:9px;padding:9px 13px;cursor:pointer}
+#jump{border:0;border-radius:15px;width:min(92vw,550px);padding:18px;color:var(--ink);box-shadow:0 22px 90px #142d2544}
+#jump::backdrop{background:#1c302b66;backdrop-filter:blur(3px)}
+#jump header{display:flex;gap:12px}#jump input{min-width:0;flex:1;padding:14px;font-size:16px;border:1px solid var(--line);border-radius:9px}
+#jump div{max-height:48vh;overflow:auto;margin:10px 0}#jump a{display:block;padding:9px 13px;border-radius:7px}
+#jump a:is(.chosen,:hover){background:#e7f1e9}#jump small{color:var(--muted)}
+#jump button,#focusMode{cursor:pointer;background:none;color:var(--accent);border:0;font-size:14px}
+#focusMode{border:1px solid var(--line);border-radius:8px;padding:6px 13px}
+body.writing{background:#faf9f4;overflow:auto}
+.writing :is(.admin-side,.admin-topbar,.meta-options,.qm-editor-toolbar,.qm-drop-hint,.versions,#saveWork,.msg,#offlineWork),.writing #postForm>:not(.draft-strip,.story-title,#qmEditor),.writing #mdPreview{display:none!important}
+.writing .admin-content{max-width:850px;padding:72px 6% 0;margin:auto;overflow:visible}
+.writing .draft-strip{position:fixed;inset:0 0 auto;background:#faf9f4;padding:10px 4%;margin:0;justify-content:space-between;z-index:10}
+.writing .admin-content #qmEditor,.writing .admin-content #qmEditor :is(textarea,#richArea),.writing .admin-content .story-title{background:none;border:0;box-shadow:none;outline:0}
+.writing .admin-content #qmEditor :is(textarea,#richArea){width:100%!important;max-height:none;height:calc(100dvh - 176px);min-height:180px;resize:none;font:18px/2.05 "Songti SC",SimSun,serif;padding:10px 0;overflow:auto}
+.desk-modules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));gap:12px;margin:24px 0}
+.desk-modules a{background:#eff4ee;padding:18px;border-radius:12px}
+.desk-modules span{display:block;margin-top:6px;font-size:13px;color:var(--muted)}
+.desk-picks{display:flex;align-items:center;gap:18px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:14px 0}
+.desk-picks img{width:60px;height:40px;object-fit:cover;margin-right:9px;vertical-align:middle;border-radius:6px}
+.studio .nav-entry{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.studio .nav-entry input:not([type=checkbox]){min-width:85px;width:0;flex:1;padding:7px 10px}
+.studio .nav-entry input[list]{flex:2}
+.studio .nav-entry [hidden]{display:none}
+.studio .nav-entry button:not(.save){padding:6px 10px}
+.nav-entry span{cursor:grab}.subentries{margin:0 0 12px 20px;border-left:2px solid var(--line);padding-left:14px}
+.admin-content:has(.builder){max-width:1700px;padding:22px 3%;overflow:visible}
+.builder{display:grid;grid-template-columns:minmax(310px,34%) minmax(0,1fr);gap:24px}
+.builder .controls{min-width:0}.builder select{width:100%;padding:10px;background:white;border:1px solid var(--line);border-radius:8px;margin-top:5px}
+.builder .intro,.builder .tpl small,#combination{display:none}
+.builder .tpl-grid{gap:9px;margin:14px 0}
+.builder .tpl-grid .tpl{display:block;padding:5px 5px 9px;border-radius:10px}
+.builder .mini{aspect-ratio:1.4}
+.builder .tpl-grid strong{font-size:13px;margin:8px 0 0 4px}
+.builder .tpl-grid input[type=checkbox]{top:auto;bottom:13px;right:8px;width:14px;height:14px}
+.builder .actions{justify-content:space-between;gap:5px;margin:16px 0}
+.studio .builder button:not([data-width]){font-size:13px;padding:7px 9px}
+.builder .advanced{padding:14px 0}.builder .advanced p{font-size:12px}
+.builder #layout .line{padding:4px 0}
+.builder #layout .line button{padding:3px 9px}
+.live{position:sticky;top:16px;align-self:start;border:1px solid var(--line);border-radius:14px;background:#edf0ed;padding:10px}
+.live header{display:flex;align-items:center;gap:6px;margin-bottom:8px}.live small{margin-right:auto;color:var(--muted)}
+.studio .live button:not(.save){padding:5px 10px;font-size:13px}
+.studio .live .chosen:not(.save){background:var(--accent);color:white}
+.viewport{height:calc(100dvh - 200px);min-height:420px;position:relative;overflow:hidden;border-radius:8px}
+.viewport iframe{border:0;position:absolute;top:0;transform-origin:top left;background:white}
+@media(max-width:960px){.builder{display:flex;flex-direction:column}.live{position:relative;top:auto;width:100%}.viewport{height:65vh}.builder .mini{aspect-ratio:2}.builder .advanced p{margin:4px}.live header{flex-wrap:wrap}}
+@media(max-width:760px){.admin-side:not(.expanded) #openJump{display:none}.writing .admin-content{width:100%}.writing .draft-strip #workStatus{flex-basis:auto;font-size:11px}.studio .nav-entry input:not([type=checkbox]){flex-basis:35%}.studio .nav-entry button:not(.save){font-size:12px}.subentries{margin-left:5px}}
+
+.ext-action{display:inline;margin-left:8px}
+.ext-action button{padding:3px 0;background:none;border:none;color:#a33636;font:inherit;cursor:pointer;white-space:nowrap}
+.ext-action button[value=restore]{color:var(--accent)}
+.ext-action button:hover{text-decoration:underline}
+.ext-bin>div{padding:10px 0;border-bottom:1px solid var(--line)}
+.ext-bin time{margin:0 12px;color:var(--muted)}
