@@ -1,6 +1,6 @@
 # 插件开发 · 写一个可设置的文末寄语插件
 
-[开发 Wiki](WIKI.md) · [主题开发](THEMES.md) · 适用版本 v3-Beta
+[开发 Wiki](https://github.com/muyi3919/Qingmo/wiki) · [主题开发](THEMES.md) · 适用版本 v3.0.0
 
 本例在文章详情页追加一句寄语。站长可以从后台修改文字，插件不改动文章文件。只做前两步就能看到默认寄语。
 

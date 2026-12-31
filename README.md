@@ -177,7 +177,7 @@ v3 从测试分支合并进 `main`，成为正式版。旧版网站升级前请�
 | [FOLIO.md](FOLIO.md) | 升级、回滚、导入与搬家 |
 | [THEMES.md](THEMES.md) | 主题开发 |
 | [PLUGINS.md](PLUGINS.md) | 插件开发 |
-| [WIKI.md](WIKI.md) | 开发 Wiki |
+| [GitHub Wiki](https://github.com/muyi3919/Qingmo/wiki) | 使用指南、主题/插件开发、钩子速查与 FAQ |
 | [docs/INSTALL.md](docs/INSTALL.md) | 安装教程 |
 | [docs/REFERENCE.md](docs/REFERENCE.md) | 功能与插件参考 |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | 更新日志 |

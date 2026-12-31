@@ -128,7 +128,7 @@ themes/paper/
 
 ### 插件系统
 
-[从零编写插件](../PLUGINS.md) · [主题开发](../THEMES.md) · [开发 Wiki](../WIKI.md)
+[从零编写插件](../PLUGINS.md) · [主题开发](../THEMES.md) · [开发 Wiki](https://github.com/muyi3919/Qingmo/wiki)
 
 插件存放在站点根目录 `plugins/` 下，**每个子文件夹就是一个插件**：
 
