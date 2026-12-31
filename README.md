@@ -74,8 +74,8 @@ v3 从测试分支合并进 `main`，成为正式版。旧版网站升级前请�
 ### 专题书架
 
 <div align="center">
-<img src="https://kina.ink/assets/uploads/202612/qingmo-v3-bookshelf.png" width="49%" alt="专题书架">
-<img src="https://kina.ink/assets/uploads/202612/qingmo-v3-book-index.png" width="49%" alt="专题目录">
+<img src="docs/images/qingmo-v3-bookshelf.png" width="49%" alt="专题书架">
+<img src="docs/images/qingmo-v3-book-index.png" width="49%" alt="专题目录">
 <br>
 <sub>专题书架 · 专题目录</sub>
 </div>
@@ -83,9 +83,9 @@ v3 从测试分支合并进 `main`，成为正式版。旧版网站升级前请�
 ### 首页三套预设
 
 <div align="center">
-<img src="https://kina.ink/assets/uploads/202612/qingmo-v3-preset-blog.png" width="32%" alt="博客预设">
-<img src="https://kina.ink/assets/uploads/202612/qingmo-v3-preset-photo.png" width="32%" alt="摄影预设">
-<img src="https://kina.ink/assets/uploads/202612/qingmo-v3-preset-portfolio.png" width="32%" alt="作品集预设">
+<img src="docs/images/qingmo-v3-preset-blog.png" width="32%" alt="博客预设">
+<img src="docs/images/qingmo-v3-preset-photo.png" width="32%" alt="摄影预设">
+<img src="docs/images/qingmo-v3-preset-portfolio.png" width="32%" alt="作品集预设">
 <br>
 <sub>博客预设 · 文章为主　|　摄影预设 · 相册为主　|　作品集预设 · 项目卡为主</sub>
 </div>
@@ -93,9 +93,9 @@ v3 从测试分支合并进 `main`，成为正式版。旧版网站升级前请�
 ### 新主题
 
 <div align="center">
-<img src="https://kina.ink/assets/uploads/202612/qingmo-v3-theme-folio.png" width="32%" alt="松间 Folio">
-<img src="https://kina.ink/assets/uploads/202612/qingmo-v3-theme-press.png" width="32%" alt="活字 Press">
-<img src="https://kina.ink/assets/uploads/202612/qingmo-v3-theme-nocturne.png" width="32%" alt="暗房 Nocturne">
+<img src="docs/images/qingmo-v3-theme-folio.png" width="32%" alt="松间 Folio">
+<img src="docs/images/qingmo-v3-theme-press.png" width="32%" alt="活字 Press">
+<img src="docs/images/qingmo-v3-theme-nocturne.png" width="32%" alt="暗房 Nocturne">
 <br>
 <sub>松间 Folio　|　活字 Press　|　暗房 Nocturne</sub>
 </div>
